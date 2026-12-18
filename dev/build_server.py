@@ -34,6 +34,12 @@ shutil.copy(f'{NM}/leaflet/LICENSE', f'{P}/vendor/leaflet/LICENSE.txt')
 os.makedirs(f'{P}/vendor/jspdf', exist_ok=True)
 shutil.copy(f'{NM}/jspdf/dist/jspdf.umd.min.js', f'{P}/vendor/jspdf/jspdf.umd.min.js')
 shutil.copy(f'{NM}/jspdf/LICENSE', f'{P}/vendor/jspdf/LICENSE.txt')
+os.makedirs(f'{P}/vendor/maplibre', exist_ok=True)
+for f in ('maplibre-gl-csp.js', 'maplibre-gl-csp-worker.js', 'maplibre-gl.css'):
+    shutil.copy(f'{NM}/maplibre-gl/dist/{f}', f'{P}/vendor/maplibre/{f}')
+shutil.copy(f'{NM}/maplibre-gl/LICENSE.txt', f'{P}/vendor/maplibre/LICENSE.txt')
+shutil.copy(f'{NM}/@maplibre/maplibre-gl-leaflet/leaflet-maplibre-gl.js', f'{P}/vendor/maplibre/leaflet-maplibre-gl.js')
+shutil.copy(f'{NM}/@maplibre/maplibre-gl-leaflet/LICENSE', f'{P}/vendor/maplibre/LICENSE-leaflet-bridge.txt')
 
 # --- Schrift lokal (kein Google-Fonts-Abruf) ---
 os.makedirs(f'{P}/fonts', exist_ok=True)
@@ -72,6 +78,10 @@ h = must_replace(h, '<link href="https://fonts.googleapis.com/css2?family=Barlow
 h = must_replace(h, 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css', 'vendor/leaflet/leaflet.css')
 h = must_replace(h, 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js', 'vendor/leaflet/leaflet.js')
 h = must_replace(h, 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'vendor/jspdf/jspdf.umd.min.js')
+h = must_replace(h, "js:'https://cdn.jsdelivr.net/npm/maplibre-gl@5.23.0/dist/maplibre-gl.js'", "js:'vendor/maplibre/maplibre-gl-csp.js'")
+h = must_replace(h, "css:'https://cdn.jsdelivr.net/npm/maplibre-gl@5.23.0/dist/maplibre-gl.css'", "css:'vendor/maplibre/maplibre-gl.css'")
+h = must_replace(h, "worker:null", "worker:'vendor/maplibre/maplibre-gl-csp-worker.js'")
+h = must_replace(h, "bridge:'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js'", "bridge:'vendor/maplibre/leaflet-maplibre-gl.js'")
 # Rechtliche Links im Kopf
 h = must_replace(h, '<button id="b-help" title="Anleitung, Quellen und Hinweise">Hilfe &amp; Quellen</button>',
                  '<button id="b-help" title="Anleitung, Quellen und Hinweise">Hilfe &amp; Quellen</button>\n'
@@ -82,11 +92,11 @@ h = must_replace(h, '.hb input[type=file],.hb [hidden]{display:none}',
 h = must_replace(h, 'Entweder fehlt die Internetverbindung, oder – in der Claude-Ansicht – die Sicherheitsrichtlinie sperrt externe Kartenkacheln. Für die Live-Karte die HTML-Datei lokal im Browser öffnen. Hier kannst du stattdessen',
                  'Entweder fehlt die Internetverbindung, oder der Kartendienst ist gerade nicht erreichbar. Du kannst später erneut laden oder stattdessen')
 h = re.sub(r'<li><b>Karte:</b> Lokal geöffnet lädt basemap\.de \(BKG\) als Hintergrund\. In der Claude-Ansicht[^<]*</li>',
-           '<li><b>Karte:</b> Standard ist basemap.de (BKG). Ohne Internet oder bei gestörtem Kartendienst: Lageplan-Bild importieren und kalibrieren oder die Straße mit Breiten skizzieren.</li>', h)
+           '<li><b>Karte:</b> Standard ist basemap.de (BKG) als Vektorkarte, scharf in jedem Maßstab. In Hamburg zeigt „Hamburg: Luftbild (LGV)“ die echten Bordsteine und Fahrstreifen. Ohne Internet oder bei gestörtem Kartendienst: Lageplan-Bild importieren und kalibrieren oder die Straße mit Breiten skizzieren.</li>', h)
 if 'Claude-Ansicht' in h: sys.exit('Text zur Claude-Ansicht nicht vollständig ersetzt')
-h = must_replace(h, '<li>Kartengrundlage: <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de</a> (BKG und Länder)</li></ul>',
-                 '<li>Kartengrundlage: <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de</a> (BKG und Länder)</li>'
-                 '<li>Bibliotheken: Leaflet (BSD-2), jsPDF (MIT); Schrift Barlow Semi Condensed (SIL OFL 1.1) – lokal ausgeliefert</li></ul>'
+h = must_replace(h, 'basemap.de zeichnet Straßen dagegen nur als Symbol ohne echte Breite.</li></ul>',
+                 'basemap.de zeichnet Straßen dagegen nur als Symbol ohne echte Breite.</li>'
+                 '<li>Bibliotheken: Leaflet (BSD-2), MapLibre GL JS (BSD-3), jsPDF (MIT); Schrift Barlow Semi Condensed (SIL OFL 1.1) – lokal ausgeliefert</li></ul>'
                  '<p class="small"><a href="impressum.html" target="_blank" rel="noopener">Impressum</a> · <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></p>')
 # PWA: Service Worker + Installation (nur außerhalb der Claude-Ansicht)
 PWA = r"""

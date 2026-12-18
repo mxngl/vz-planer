@@ -57,6 +57,7 @@ header::after{content:"";position:absolute;left:0;right:0;bottom:0;height:5px;ba
     <select id="s-base" aria-label="Kartengrundlage">
       <option value="bm_farbe">Karte: basemap.de</option>
       <option value="bm_grau">Karte: basemap.de grau</option>
+      <option value="hh_luftbild">Hamburg: Luftbild (LGV)</option>
       <option value="osm">Karte: OpenStreetMap</option>
       <option value="custom">Karte: eigener Dienst …</option>
       <option value="none">Ohne Karte (weiß)</option>
@@ -200,7 +201,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
     </div>
     <div class="btns"><button class="btn y" id="x-pdf">PDF erstellen</button></div>
     <p class="small" id="x-info"></p>
-    <p class="small">Der Kartenhintergrund kommt nur ins PDF, wenn der Kartendienst das erlaubt (CORS). basemap.de und eigene WMS-Dienste klappen in der Regel; sonst enthält der Plan Straßenskizze, Lageplan-Bild und alle Objekte.</p>
+    <p class="small">Der Kartenhintergrund kommt in Druckauflösung ins PDF: basemap.de als Vektorkarte, das Luftbild Hamburg und eigene WMS-Dienste direkt vom Kartendienst. Lässt ein Dienst den Zugriff nicht zu (CORS), enthält der Plan Straßenskizze, Lageplan-Bild und alle Objekte ohne Karte.</p>
   </section>
 </aside>
 
@@ -572,27 +573,72 @@ async function saveFile(data,name){
 const fileBase=()=>(PR.name||'Verkehrszeichenplan').replace(/[^A-Za-z0-9ÄÖÜäöüß _.-]+/g,' ').replace(/\s+/g,' ').trim()||'Verkehrszeichenplan';
 
 /* ---------- Karte ---------- */
+const YR=new Date().getFullYear();
+const BM_R=v=>`https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_${v}/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png`;
+const BM_V=v=>`https://sgx.geodatenzentrum.de/gdz_basemapde_vektor/styles/${v}.json`;
+const LGV_A='© Freie und Hansestadt Hamburg, LGV · <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">dl-de/by-2-0</a>';
+const LGV_T='Freie und Hansestadt Hamburg, Landesbetrieb Geoinformation und Vermessung (LGV), Datenlizenz Deutschland - Namensnennung - Version 2.0';
+/* basemap.de wird als Vektorkarte gezeichnet (scharf in jedem Maßstab); die Rasterkacheln (bis Zoom 19) dienen als Sofortanzeige und Rückfallebene.
+   Das Hamburger Luftbild des LGV ist ein WMS: Der Server liefert jedes Bild in der angefragten Auflösung. */
 const BASE={
- bm_farbe:{u:'https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png',a:'© basemap.de / BKG '+new Date().getFullYear(),nz:18},
- bm_grau:{u:'https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_grau/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png',a:'© basemap.de / BKG '+new Date().getFullYear(),nz:18},
+ bm_farbe:{u:BM_R('farbe'),nz:19,vec:BM_V('bm_web_col'),a:'© basemap.de / BKG '+YR},
+ bm_grau:{u:BM_R('grau'),nz:19,vec:BM_V('bm_web_gry'),a:'© basemap.de / BKG '+YR},
+ hh_luftbild:{wms:'https://geodienste.hamburg.de/wms_dop_zeitreihe_unbelaubt',layer:'dop_zeitreihe_unbelaubt',fmt:'image/jpeg',a:LGV_A,pa:LGV_T,hh:1,minZ:17,under:'bm_grau'},
  osm:{u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',a:'© OpenStreetMap-Mitwirkende',nz:19}
 };
+const HHB=[[53.38,9.72],[53.75,10.34]];
+const ML={js:'https://cdn.jsdelivr.net/npm/maplibre-gl@5.23.0/dist/maplibre-gl.js',css:'https://cdn.jsdelivr.net/npm/maplibre-gl@5.23.0/dist/maplibre-gl.css',worker:null,bridge:'https://cdn.jsdelivr.net/npm/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js'};
 if(!window.L){$('#fatal').hidden=false;throw new Error('Leaflet fehlt')}
 const map=L.map('map',{zoomSnap:.25,zoomDelta:.5,maxZoom:23,minZoom:5,doubleClickZoom:false,boxZoom:false,attributionControl:true});
 map.attributionControl.setPrefix('Leaflet');
 L.control.scale({imperial:false,maxWidth:160}).addTo(map);
 map.createPane('bgPane').style.zIndex=250;
 const objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map);
-let baseLayer=null,tileOK=0,tileErr=0,bannerShown=false;
+let baseLayer=null,curBase=null,pendingGl=null,baseTok=0,tileOK=0,tileErr=0,bannerShown=false,vecP=null,vecFail=false;
+function hasGL(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}
+const loadJs=src=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>rej(new Error('Skript nicht geladen: '+src));document.head.appendChild(t)});
+function loadVec(){
+ if(vecP)return vecP;
+ vecP=(async()=>{
+  if(!hasGL())throw new Error('WebGL nicht verfügbar');
+  if(!window.maplibregl){const l=document.createElement('link');l.rel='stylesheet';l.href=ML.css;document.head.appendChild(l);await loadJs(ML.js)}
+  if(ML.worker&&maplibregl.setWorkerUrl)maplibregl.setWorkerUrl(ML.worker);
+  if(!L.maplibreGL)await loadJs(ML.bridge);
+ })();
+ vecP.catch(()=>{vecFail=true});
+ return vecP;
+}
+function dropLayer(l){if(!l)return;if(l.getMaplibreMap){try{map.attributionControl.removeAttribution(l.getAttribution())}catch(_){}}try{map.removeLayer(l)}catch(_){}}
+function watchTiles(lay){lay.on('tileload',()=>{tileOK++;if(bannerShown){$('#banner').hidden=true}});lay.on('tileerror',()=>{tileErr++;if(!tileOK&&tileErr>=3&&!bannerShown){bannerShown=true;$('#banner').hidden=false}});return lay}
+const rasterOf=(b,o={})=>watchTiles(L.tileLayer(b.u,Object.assign({maxNativeZoom:b.nz,maxZoom:23,attribution:b.a},o)));
+const wmsOf=(url,layer,fmt,attr,o={})=>watchTiles(L.tileLayer.wms(url,Object.assign({layers:layer,format:fmt,transparent:false,version:'1.3.0',maxZoom:23,detectRetina:true,attribution:attr||''},o)));
 function setBase(key){
- if(baseLayer){map.removeLayer(baseLayer);baseLayer=null}
+ const tok=++baseTok;
+ if(pendingGl){dropLayer(pendingGl);pendingGl=null}
+ if(baseLayer){dropLayer(baseLayer);baseLayer=null}
  tileOK=0;tileErr=0;
- PR.base=key;$('#s-base').value=key;
- let lay=null;
- if(BASE[key]){const b=BASE[key];lay=L.tileLayer(b.u,{maxNativeZoom:b.nz,maxZoom:23,attribution:b.a})}
- else if(key==='custom'&&PR.custom.url){const c=PR.custom;lay=c.wms?L.tileLayer.wms(c.url,{layers:c.layer,format:'image/png',transparent:false,version:'1.3.0',maxZoom:23,attribution:c.attr||''}):L.tileLayer(c.url,{maxZoom:23,maxNativeZoom:c.nz||19,attribution:c.attr||''})}
- if(lay){lay._key=key;lay.on('tileload',()=>{tileOK++;if(bannerShown){$('#banner').hidden=true}});lay.on('tileerror',()=>{tileErr++;if(!tileOK&&tileErr>=3&&!bannerShown){bannerShown=true;$('#banner').hidden=false}});baseLayer=lay.addTo(map)}
+ PR.base=key;curBase=key;$('#s-base').value=key;
+ const b=BASE[key];let lay=null;
+ if(b&&b.wms){
+  const w=wmsOf(b.wms,b.layer,b.fmt,b.a,b.minZ?{minZoom:b.minZ}:{});
+  lay=b.under?L.layerGroup([rasterOf(BASE[b.under],{maxZoom:b.minZ-1}),w]):w;
+  if(b.hh&&!L.latLngBounds(HHB).contains(map.getCenter()))toast('Dieser Kartendienst deckt nur Hamburg ab.');
+ }
+ else if(b&&b.u){lay=rasterOf(b);if(b.vec&&!vecFail)upgradeVec(key,b,tok)}
+ else if(key==='custom'&&PR.custom.url){const c=PR.custom;lay=c.wms?wmsOf(c.url,c.layer,'image/png',c.attr):rasterOf({u:c.url,nz:c.nz||19,a:c.attr||''})}
+ if(lay)baseLayer=lay.addTo(map);
  autosave();
+}
+async function upgradeVec(key,b,tok){
+ try{await loadVec()}catch(e){return}
+ if(tok!==baseTok)return;
+ let gl;
+ try{gl=L.maplibreGL({style:b.vec,maxZoom:24,fadeDuration:0});gl.addTo(map)}catch(e){vecFail=true;dropLayer(gl);return}
+ pendingGl=gl;
+ const m=gl.getMaplibreMap();let done=false;
+ const t=setTimeout(()=>{if(done)return;done=true;if(pendingGl===gl)pendingGl=null;dropLayer(gl)},20000);
+ m.on('error',ev=>{if(done)return;const msg=String(ev&&ev.error&&ev.error.message||'');if(!msg.includes(b.vec))return;done=true;clearTimeout(t);if(pendingGl===gl)pendingGl=null;dropLayer(gl)});
+ m.once('load',()=>{if(done)return;done=true;clearTimeout(t);if(tok!==baseTok||pendingGl!==gl){dropLayer(gl);return}pendingGl=null;dropLayer(baseLayer);baseLayer=gl;tileOK++;if(bannerShown)$('#banner').hidden=true});
 }
 async function customBase(){
  const c=PR.custom;
@@ -1170,34 +1216,67 @@ function refresh(){renderObjects();renderHandles();renderProps();renderChecks();
 /* ---------- Druckrahmen & PDF ---------- */
 const PAPER={a3:{W:420,H:297,leg:100},a4:{W:297,H:210,leg:82}};
 function planBox(){const p=PAPER[PR.print.paper]||PAPER.a3;return {x:10,y:10,w:p.W-20-p.leg-6,h:p.H-20}}
-function frameCenter(){if(!PR.print.c){const c=map.getCenter();PR.print.c=[c.lat,c.lng]}return PR.print.c}
+function corePts(){const all=[];const core=PR.objects.filter(o=>o.type!=='road'&&o.type!=='text');(core.length?core:PR.objects).forEach(o=>{if(o.pts)all.push(...o.pts);if(o.ll)all.push(o.ll)});return all}
+function frameCenter(){if(PR.print.c)return PR.print.c;const p=corePts();if(p.length){const c=L.latLngBounds(p).getCenter();return [c.lat,c.lng]}const c=map.getCenter();return [c.lat,c.lng]}
+function frameMissesPlan(){const p=corePts();if(!p.length)return false;if(!PR.print.c)return true;const f=frameCorners(),b=L.latLngBounds([f.nw,f.se]);return !p.some(q=>b.contains(q))}
 function frameCorners(){const b=planBox(),s=+PR.print.scale||250,c=frameCenter();const hw=b.w*s/2000,hh=b.h*s/2000;return {nw:toLL([-hw,hh],c),se:toLL([hw,-hh],c),hw,hh}}
 function renderFrame(){frameLayer.clearLayers();if(!PR.print.frame)return;const f=frameCorners();L.rectangle([f.nw,f.se],{color:'#141414',weight:2,dashArray:'8 6',fill:false,interactive:false}).addTo(frameLayer);const m=L.marker(frameCenter(),{draggable:true,icon:hdlIcon('mv'),title:'Druckrahmen verschieben',zIndexOffset:2500}).addTo(frameLayer);m.on('drag',e=>{const q=e.target.getLatLng();PR.print.c=[q.lat,q.lng];const g=frameCorners();frameLayer.eachLayer(l=>l.setBounds&&l.setBounds([g.nw,g.se]))});m.on('dragend',()=>autosave())}
 function updateExportInfo(){const f=frameCorners();$('#x-info').textContent=`Planausschnitt ${nf(f.hw*2,0)} × ${nf(f.hh*2,0)} m im Maßstab 1:${PR.print.scale} auf ${PR.print.paper.toUpperCase()} quer.`}
-function fitFrameToObjects(){const all=[];const core=PR.objects.filter(o=>o.type!=='road'&&o.type!=='text');(core.length?core:PR.objects).forEach(o=>{if(o.pts)all.push(...o.pts);if(o.ll)all.push(o.ll)});if(!all.length){toast('Keine Objekte im Plan');return}const b=L.latLngBounds(all);const c=b.getCenter();PR.print.c=[c.lat,c.lng];const ext=[dist([b.getSouth(),b.getWest()],[b.getSouth(),b.getEast()]),dist([b.getSouth(),b.getWest()],[b.getNorth(),b.getWest()])];const pb=planBox();const need=Math.max(ext[0]*1000/pb.w,ext[1]*1000/pb.h)*1.1;const sc=[200,250,500,1000,2000].find(s=>s>=need)||2000;PR.print.scale=sc;if(!$('#x-scale').querySelector(`option[value="${sc}"]`))$('#x-scale').insertAdjacentHTML('beforeend',`<option value="${sc}">1:${sc}</option>`);$('#x-scale').value=sc;PR.print.frame=true;$('#x-frame').checked=true;renderFrame();updateExportInfo();map.fitBounds(L.latLngBounds([frameCorners().nw,frameCorners().se]).pad(.1));autosave()}
+function fitFrameToObjects(){const all=corePts();if(!all.length){toast('Keine Objekte im Plan');return}const b=L.latLngBounds(all);const c=b.getCenter();PR.print.c=[c.lat,c.lng];const ext=[dist([b.getSouth(),b.getWest()],[b.getSouth(),b.getEast()]),dist([b.getSouth(),b.getWest()],[b.getNorth(),b.getWest()])];const pb=planBox();const need=Math.max(ext[0]*1000/pb.w,ext[1]*1000/pb.h)*1.1;const sc=[200,250,500,1000,2000].find(s=>s>=need)||2000;PR.print.scale=sc;if(!$('#x-scale').querySelector(`option[value="${sc}"]`))$('#x-scale').insertAdjacentHTML('beforeend',`<option value="${sc}">1:${sc}</option>`);$('#x-scale').value=sc;PR.print.frame=true;$('#x-frame').checked=true;renderFrame();updateExportInfo();map.fitBounds(L.latLngBounds([frameCorners().nw,frameCorners().se]).pad(.1));autosave()}
 const pdfs=s=>String(s??'').replace(/≥/g,'>=').replace(/≤/g,'<=').replace(/→/g,'->').replace(/[–—]/g,'-').replace(/[„“”]/g,'"').replace(/[‘’]/g,"'").replace(/…/g,'...').replace(/•/g,'-').replace(/€/g,'EUR').replace(/[\u2009\u202f\u00ad]/g,'').replace(/[^\x00-\xFF]/g,'?');
 const imgCache=new Map();
 async function imgOf(url){if(!imgCache.has(url))imgCache.set(url,loadImg(url));return imgCache.get(url)}
 async function rasterSign(o,px=120){const c=composite(o,false);const img=await imgOf(c.url);const cv=document.createElement('canvas');cv.width=px;cv.height=Math.round(px*c.h/100);cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return {url:cv.toDataURL('image/png'),ar:c.h/100}}
-function tileTemplate(){if(BASE[PR.base])return {u:BASE[PR.base].u,nz:BASE[PR.base].nz,a:BASE[PR.base].a};if(PR.base==='custom'&&PR.custom.url&&!PR.custom.wms)return {u:PR.custom.url,nz:19,a:PR.custom.attr};return null}
-async function drawBackground(ctx,Wp,Hp,f){
+function tileTemplate(){const b=BASE[PR.base];if(b&&b.u)return {u:b.u,nz:b.nz,a:b.a};if(PR.base==='custom'&&PR.custom.url&&!PR.custom.wms)return {u:PR.custom.url,nz:19,a:PR.custom.attr};return null}
+function wmsSpec(){const b=BASE[PR.base];if(b&&b.wms)return {url:b.wms,layer:b.layer,fmt:b.fmt};if(PR.base==='custom'&&PR.custom.wms&&PR.custom.url)return {url:PR.custom.url,layer:PR.custom.layer,fmt:'image/png'};return null}
+function baseAttrText(){const b=BASE[PR.base];if(b)return b.pa||String(b.a||'').replace(/<[^>]+>/g,'');return PR.base==='custom'?(PR.custom.attr||''):''}
+async function drawWms(ctx,Wp,Hp,f,w){
+ const P1=L.CRS.EPSG3857.project(L.latLng(f.se[0],f.nw[1])),P2=L.CRS.EPSG3857.project(L.latLng(f.nw[0],f.se[1]));
+ const nx=Math.ceil(Wp/2000),ny=Math.ceil(Hp/2000),jobs=[];
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+  const x0=Math.round(i*Wp/nx),x1=Math.round((i+1)*Wp/nx),y0=Math.round(j*Hp/ny),y1=Math.round((j+1)*Hp/ny);
+  const bx0=P1.x+(P2.x-P1.x)*x0/Wp,bx1=P1.x+(P2.x-P1.x)*x1/Wp,byT=P2.y-(P2.y-P1.y)*y0/Hp,byB=P2.y-(P2.y-P1.y)*y1/Hp;
+  const u=w.url+(w.url.includes('?')?'&':'?')+`SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${encodeURIComponent(w.layer)}&STYLES=&CRS=EPSG:3857&BBOX=${bx0},${byB},${bx1},${byT}&WIDTH=${x1-x0}&HEIGHT=${y1-y0}&FORMAT=${encodeURIComponent(w.fmt)}`;
+  jobs.push(loadCors(u,40000).then(img=>{if(!img)return false;ctx.drawImage(img,x0,y0,x1-x0,y1-y0);return true}));
+ }
+ return (await Promise.all(jobs)).filter(Boolean).length;
+}
+/* Vektorkarte für den Druck: eine eigene, unsichtbare Karte in Druckauflösung zeichnen. Schrift und Linien erscheinen auf dem Papier so groß wie auf einem Bildschirm mit 96 dpi. */
+async function drawVec(ctx,Wp,Hp,f,b,k){
+ await loadVec();
+ const pr=Math.max(1,k/3.78),cw=Math.round(Wp/pr),ch=Math.round(Hp/pr);
+ const P1=L.CRS.EPSG3857.project(L.latLng(f.nw[0],f.nw[1])),P2=L.CRS.EPSG3857.project(L.latLng(f.se[0],f.se[1]));
+ const c=L.CRS.EPSG3857.unproject(L.point((P1.x+P2.x)/2,(P1.y+P2.y)/2));
+ const zoom=Math.log2(cw*2*Math.PI*6378137/(512*(P2.x-P1.x)));
+ const div=document.createElement('div');div.style.cssText=`position:fixed;left:${-cw-200}px;top:0;width:${cw}px;height:${ch}px;pointer-events:none`;document.body.appendChild(div);
+ let m=null;
+ try{
+  m=new maplibregl.Map({container:div,style:b.vec,center:[c.lng,c.lat],zoom,interactive:false,attributionControl:false,pixelRatio:pr,fadeDuration:0,maxZoom:24,preserveDrawingBuffer:true,canvasContextAttributes:{preserveDrawingBuffer:true}});
+  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('Zeitüberschreitung Vektorkarte')),45000);m.once('idle',()=>{clearTimeout(t);res()})});
+  const cv=m.getCanvas(),r=cv.width/cw;const a=m.project([f.nw[1],f.nw[0]]),e=m.project([f.se[1],f.se[0]]);
+  ctx.drawImage(cv,a.x*r,a.y*r,(e.x-a.x)*r,(e.y-a.y)*r,0,0,Wp,Hp);
+ }finally{try{m&&m.remove()}catch(_){}div.remove()}
+}
+async function drawBackground(ctx,Wp,Hp,f,k){
  let note='';
  const pr=(q,z)=>map.project(L.latLng(q[0],q[1]),z);
  try{
-  if(PR.base==='custom'&&PR.custom.wms&&PR.custom.url){const P1=L.CRS.EPSG3857.project(L.latLng(f.se[0],f.nw[1])),P2=L.CRS.EPSG3857.project(L.latLng(f.nw[0],f.se[1]));const w=Math.min(4000,Math.round(Wp)),h=Math.min(4000,Math.round(Hp));const u=PR.custom.url+(PR.custom.url.includes('?')?'&':'?')+`SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=${encodeURIComponent(PR.custom.layer)}&STYLES=&CRS=EPSG:3857&BBOX=${P1.x},${P1.y},${P2.x},${P2.y}&WIDTH=${w}&HEIGHT=${h}&FORMAT=image/png`;const img=await loadCors(u);if(img)ctx.drawImage(img,0,0,Wp,Hp);else note='Kartenhintergrund nicht übernommen (Dienst erlaubt keinen Zugriff).';}
-  else{const tt=tileTemplate();if(tt){const mpp=(f.hw*2)/Wp;const lat=frameCenter()[0];let z=Math.ceil(Math.log2(2*Math.PI*R*Math.cos(lat*D2R)/(256*mpp)));z=Math.max(1,Math.min(tt.nz,z));const a=pr(f.nw,z),b=pr(f.se,z);const sx=Wp/(b.x-a.x),sy=Hp/(b.y-a.y);const tx0=Math.floor(a.x/256),tx1=Math.floor(b.x/256),ty0=Math.floor(a.y/256),ty1=Math.floor(b.y/256);const jobs=[];if((tx1-tx0+1)*(ty1-ty0+1)<=160){for(let x=tx0;x<=tx1;x++)for(let y=ty0;y<=ty1;y++){const u=tt.u.replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{s}','a');jobs.push(loadCors(u).then(img=>{if(!img)return false;ctx.drawImage(img,(x*256-a.x)*sx,(y*256-a.y)*sy,256*sx+.6,256*sy+.6);return true}))}}const got=await Promise.all(jobs);if(!got.some(Boolean))note='Kartenhintergrund nicht übernommen (Kacheln gesperrt oder offline).'}}
+  const b=BASE[PR.base],w=wmsSpec();let done=false;
+  if(b&&b.vec&&!vecFail){try{await drawVec(ctx,Wp,Hp,f,b,k);done=true}catch(e){ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp)}}
+  if(!done&&w){done=true;const n=await drawWms(ctx,Wp,Hp,f,w);if(!n)note='Kartenhintergrund nicht übernommen (Der Kartendienst lässt den Zugriff nicht zu oder ist nicht erreichbar).'}
+  if(!done){const tt=tileTemplate();if(tt){const mpp=(f.hw*2)/Wp;const lat=frameCenter()[0];let z=Math.ceil(Math.log2(2*Math.PI*R*Math.cos(lat*D2R)/(256*mpp)));z=Math.max(1,Math.min(tt.nz,z));const a=pr(f.nw,z),b=pr(f.se,z);const sx=Wp/(b.x-a.x),sy=Hp/(b.y-a.y);const tx0=Math.floor(a.x/256),tx1=Math.floor(b.x/256),ty0=Math.floor(a.y/256),ty1=Math.floor(b.y/256);const jobs=[];if((tx1-tx0+1)*(ty1-ty0+1)<=160){for(let x=tx0;x<=tx1;x++)for(let y=ty0;y<=ty1;y++){const u=tt.u.replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{s}','a');jobs.push(loadCors(u).then(img=>{if(!img)return false;ctx.drawImage(img,(x*256-a.x)*sx,(y*256-a.y)*sy,256*sx+.6,256*sy+.6);return true}))}}const got=await Promise.all(jobs);if(!got.some(Boolean))note='Kartenhintergrund nicht übernommen (Kacheln gesperrt oder offline).'}}
   ctx.getImageData(0,0,1,1);
  }catch(e){ctx.clearRect(0,0,Wp,Hp);ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);note='Kartenhintergrund nicht übernommen (Zugriff gesperrt).'}
  return note;
 }
-function loadCors(u){return new Promise(res=>{const i=new Image();i.crossOrigin='anonymous';const t=setTimeout(()=>res(null),9000);i.onload=()=>{clearTimeout(t);res(i)};i.onerror=()=>{clearTimeout(t);res(null)};i.src=u})}
+function loadCors(u,ms=9000){return new Promise(res=>{const i=new Image();i.crossOrigin='anonymous';const t=setTimeout(()=>res(null),ms);i.onload=()=>{clearTimeout(t);res(i)};i.onerror=()=>{clearTimeout(t);res(null)};i.src=u})}
 async function renderPlanCanvas(k){
  const b=planBox(),Wp=Math.round(b.w*k),Hp=Math.round(b.h*k);const cv=document.createElement('canvas');cv.width=Wp;cv.height=Hp;const ctx=cv.getContext('2d');
  ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);
  const f=frameCorners();const Z=22;const a=map.project(L.latLng(f.nw[0],f.nw[1]),Z),bb=map.project(L.latLng(f.se[0],f.se[1]),Z);const sx=Wp/(bb.x-a.x),sy=Hp/(bb.y-a.y);
  const toPx=q=>{const p=map.project(L.latLng(q[0],q[1]),Z);return [(p.x-a.x)*sx,(p.y-a.y)*sy]};
  const pxm=Wp/(f.hw*2);
- const note=await drawBackground(ctx,Wp,Hp,f);
+ const note=await drawBackground(ctx,Wp,Hp,f,k);
  if(PR.bg&&bgRot){const im=await imgOf(bgRot.url);const bd=bgBounds();const p1=toPx([bd.getNorth(),bd.getWest()]),p2=toPx([bd.getSouth(),bd.getEast()]);ctx.globalAlpha=PR.bg.op??.85;ctx.drawImage(im,p1[0],p1[1],p2[0]-p1[0],p2[1]-p1[1]);ctx.globalAlpha=1}
  await drawObjectsCanvas(ctx,toPx,pxm,k);
  return {cv,note};
@@ -1220,6 +1299,7 @@ async function drawObjectsCanvas(ctx,toPx,pxm,k){
 }
 async function exportPDF(){
  if(!window.jspdf){toast('PDF-Bibliothek nicht geladen – Internetverbindung prüfen');return}
+ if(frameMissesPlan()){const had=!!PR.print.c;fitFrameToObjects();if(had)toast('Der Druckrahmen lag neben dem Plan und wurde um alle Objekte gelegt.')}
  const btn=$('#x-pdf');btn.disabled=true;btn.textContent='PDF wird erstellt …';
  try{
  const {jsPDF}=window.jspdf;const pap=PAPER[PR.print.paper]||PAPER.a3;const doc=new jsPDF({orientation:'landscape',unit:'mm',format:PR.print.paper});
@@ -1263,7 +1343,7 @@ async function exportPDF(){
  // Unterschrift Verfasser, Vermerk der Behörde
  yy+=A3?5:3.5;doc.setDrawColor(20);doc.setLineWidth(.25);doc.line(cx+3,yy,cx+cw/2-3,yy);doc.line(cx+cw/2+3,yy,cx+cw-3,yy);doc.setFontSize(6.5);T('Ort, Datum',cx+3,yy+3);T('Unterschrift Planverfasser',cx+cw/2+3,yy+3);
  yy+=A3?6:5;const bh=A3?24:19;doc.setLineWidth(.3);doc.rect(cx+3,yy,cw-6,bh);doc.setFont('helvetica','bold');doc.setFontSize(7);T('Vermerk der Straßenverkehrsbehörde',cx+5,yy+4);doc.setFont('helvetica','normal');doc.setFontSize(6.5);T('verkehrsrechtlich angeordnet gemäß § 45 StVO am / Az.:',cx+5,yy+8);T('Dienstsiegel / Unterschrift',cx+cw-5,yy+bh-2.5,{align:'right'});
- doc.setFontSize(6.2);doc.setFont('helvetica','normal');doc.setTextColor(60);const att=(tileTemplate()||{}).a||(PR.base==='custom'?PR.custom.attr:'');const foot=wrap(`Darstellung nach Umklappregel (RSA 21 Teil A 1.5 Abs. 3): Unterkante = Aufstellort, sichtbar für den Verkehr aus Richtung der Unterkante. Entfernungsangaben ab Bezugspunkt 0 m. Verkehrszeichen: amtliche Abbildungen der BASt (VzKat), Nummern nach VzKat. ${att?'Kartengrundlage: '+att+'.':''}`,cw-6);T(foot,cx+3,ty+titleH-2.2-(foot.length-1)*2.5);doc.setTextColor(20);
+ doc.setFontSize(6.2);doc.setFont('helvetica','normal');doc.setTextColor(60);const att=baseAttrText();const foot=wrap(`Darstellung nach Umklappregel (RSA 21 Teil A 1.5 Abs. 3): Unterkante = Aufstellort, sichtbar für den Verkehr aus Richtung der Unterkante. Entfernungsangaben ab Bezugspunkt 0 m. Verkehrszeichen: amtliche Abbildungen der BASt (VzKat), Nummern nach VzKat. ${att?'Kartengrundlage: '+att+'.':''}`,cw-6);T(foot,cx+3,ty+titleH-2.2-(foot.length-1)*2.5);doc.setTextColor(20);
  if($('#x-antrag').checked){doc.addPage('a4','p');pdfAntrag(doc,T,wrap)}
  if($('#x-bom').checked){doc.addPage('a4','p');pdfBom(doc,T,wrap)}
  const blob=doc.output('blob');await saveFile(blob,fileBase()+' - Verkehrszeichenplan.pdf');
@@ -1322,7 +1402,7 @@ function afterLoad(fit){
  PR.ui=Object.assign({sym:34,labels:true,snap:true},PR.ui||{});PR.print=Object.assign({paper:'a3',scale:250,sym:8,frame:false,c:null},PR.print||{});PR.assist=Object.assign(newProject().assist,PR.assist||{});PR.antrag=PR.antrag||{};PR.custom=PR.custom||{url:'',layer:'',wms:false,attr:''};
  $('#ui-sym').value=PR.ui.sym;$('#ui-lbl').checked=PR.ui.labels;$('#ui-snap').checked=PR.ui.snap;
  $('#x-paper').value=PR.print.paper;if(!$('#x-scale').querySelector(`option[value="${PR.print.scale}"]`))$('#x-scale').insertAdjacentHTML('beforeend',`<option value="${PR.print.scale}">1:${PR.print.scale}</option>`);$('#x-scale').value=PR.print.scale;$('#x-sym').value=PR.print.sym;$('#x-frame').checked=!!PR.print.frame;
- if((PR.base||'bm_farbe')!==(baseLayer?baseLayer._key:'none'))setBase(PR.base||'bm_farbe');
+ if((PR.base||'bm_farbe')!==curBase)setBase(PR.base||'bm_farbe');
  selId=byId(selId)?selId:null;
  renderAssistForm();renderAssistResult();renderAntrag();bgRebuild().then(()=>refresh());refresh();
  if(fit){const all=[];PR.objects.forEach(o=>{if(o.pts)all.push(...o.pts);if(o.ll)all.push(o.ll)});if(all.length)map.fitBounds(L.latLngBounds(all).pad(.25),{maxZoom:20});else if(PR.view)map.setView(PR.view.c,PR.view.z||18)}
@@ -1376,7 +1456,8 @@ $('#b-help').onclick=()=>modal(`<h2>Hilfe &amp; Quellen</h2>
 <li><a href="https://www.gesetze-im-internet.de/stvo_2013/__45.html" target="_blank" rel="noopener">StVO § 45</a> · <a href="https://www.hamburg.de/service/info/111100789/" target="_blank" rel="noopener">Hamburg Service: verkehrsrechtliche Anordnung</a></li>
 <li><a href="https://www.soest.de/fileadmin/user_upload/MERKBLATT_21_VAO.pdf" target="_blank" rel="noopener">Kreis Soest: Merkblatt RSA 21</a> (Antragsunterlagen, MVAS-Nachweis)</li>
 <li><a href="https://www.bast.de/DE/Themen/Sicherheit/HF_2/Massnahmen/verkehrszeichen/vz-download.html" target="_blank" rel="noopener">BASt: Liste und Downloads aller Verkehrszeichen (VzKat 2017)</a> (Abbildungen und amtliche Bezeichnungen)</li>
-<li>Kartengrundlage: <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de</a> (BKG und Länder)</li></ul>`);
+<li>Kartengrundlage: <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de</a> Web Vektor und Web Raster (BKG und Länder), dargestellt mit MapLibre GL JS</li>
+<li>Hamburg: Luftbild (Digitale Orthophotos, unbelaubt, jeweils neuester Jahrgang) des <a href="https://www.hamburg.de/lgv/" target="_blank" rel="noopener">Landesbetriebs Geoinformation und Vermessung</a>, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">Datenlizenz Deutschland – Namensnennung 2.0</a>. Es zeigt Bordsteine, Fahrstreifen und Markierungen und ist bis 1:250 scharf. basemap.de zeichnet Straßen dagegen nur als Symbol ohne echte Breite.</li></ul>`);
 document.addEventListener('keydown',e=>{
  const tag=(e.target.tagName||'').toLowerCase();if(['input','textarea','select'].includes(tag))return;
  const k=e.key;const ctrl=e.ctrlKey||e.metaKey;
