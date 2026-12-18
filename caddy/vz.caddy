@@ -1,0 +1,25 @@
+# Verkehrszeichenplaner RSA 21 – statische Web-App
+# Diesen Block in den Caddyfile übernehmen. Voraussetzung: Der Ordner public/ dieses
+# Repos ist im Caddy-Container unter /srv/vz eingebunden (siehe Anleitung).
+vz.nagel-hamburg.de {
+	root * /srv/vz
+	encode zstd gzip
+	file_server
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https:; font-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# Bibliotheken, Schriften und Icons ändern sich selten: eine Woche im Browser behalten
+	@assets path /vendor/* /fonts/* /icons/*
+	header @assets Cache-Control "public, max-age=604800"
+
+	# App-Seite, Service Worker und Rechtstexte immer frisch prüfen, damit Updates sofort ankommen
+	@fresh path / /index.html /sw.js /manifest.webmanifest /version.txt /impressum.html /datenschutz.html
+	header @fresh Cache-Control "no-cache"
+}
