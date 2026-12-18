@@ -15,7 +15,11 @@ Live: https://vz.nagel-hamburg.de
 
 ## Update einspielen
 
-1. Neue Dateien ins Repo kopieren, committen und pushen.
-2. Auf dem Server: `~/stack/sites/vz-planer/deploy.sh`
+1. Änderungen auf `main` pushen.
+2. Auf dem Server: `~/stack/sites/vz-planer/deploy.sh` – oder automatisch per Cronjob alle fünf Minuten, wie bei der Stahlbau-Arcade:
+
+```
+*/5 * * * * ~/stack/sites/vz-planer/deploy.sh >> ~/stack/sites/vz-deploy.log 2>&1
+```
 
 Caddy muss dafür nicht neu starten. Der Service Worker erkennt die neue Version an `public/version.txt` bzw. am geänderten `sw.js` und lädt sie beim nächsten Öffnen.
