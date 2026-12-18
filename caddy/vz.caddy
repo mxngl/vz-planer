@@ -1,8 +1,8 @@
 # Verkehrszeichenplaner RSA 21 – statische Web-App
-# Diesen Block in den Caddyfile übernehmen. Voraussetzung: Der Ordner public/ dieses
-# Repos ist im Caddy-Container unter /srv/vz eingebunden (siehe Anleitung).
+# Diesen Block in den Caddyfile übernehmen. Voraussetzung: ~/stack/sites ist im
+# Caddy-Container unter /srv/sites eingebunden und das Repo liegt in ~/stack/sites/vz-planer.
 vz.nagel-hamburg.de {
-	root * /srv/vz
+	root * /srv/sites/vz-planer/public
 	encode zstd gzip
 	file_server
 
