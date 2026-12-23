@@ -7,7 +7,7 @@ const ANT=[
  ['h','Zeitraum'],['row',['von','Beginn',1,'date'],['bis','Ende',1,'date']],['zeiten','Arbeitszeiten (z. B. Mo–Fr 7–17 Uhr)'],['nacht','Arbeiten auch bei Dunkelheit / nachts',0,'check'],
  ['h','Maßnahme'],['art','Art der Arbeiten',1,'area'],['grund','Anlass',0,'sel',[['a1','Arbeiten im Straßenraum (§ 45 Abs. 1 Satz 2 Nr. 1 StVO)'],['a2','Straßenbauarbeiten (§ 45 Abs. 2 Satz 1 StVO)']]],
  ['h','Verkehrsführung'],['rp','Regelplan nach RSA 21'],['rp_mod','Regelplan mit Änderungen bzw. eigener Verkehrszeichenplan (Anlage)',0,'check'],['lza','Lichtzeichenanlage (Signallage- und Signalzeitenplan als Anlage)',0,'check'],['umleitung','Umleitung erforderlich (Umleitungsplan als Anlage)',0,'check'],['hv','Haltverbot (Z 283/Z 286) erforderlich',0,'check'],['geh','Geh- oder Radweg betroffen',0,'check'],['oepnv','ÖPNV / Haltestelle betroffen',0,'check'],['bem','Bemerkungen',0,'area'],
- ['h','Planverfasser'],['row',['verf','Name / Firma',1],['datum','Datum',0,'date']],['row',['planno','Plan-Nr. / Index'],['phase','Bauphase / Blatt']],['beh','Zuständige Straßenverkehrsbehörde (falls bekannt)']
+ ['h','Planverfasser'],['row',['verf','Name / Firma',1],['datum','Datum',0,'date']],['row',['planno','Plan-Nr. / Index'],['phase','Bauphase (bei nur einer)']],['beh','Zuständige Straßenverkehrsbehörde (falls bekannt)']
 ];
 function antField(f){const [k,l,req,t,os]=f;const v=PR.antrag[k];const star=req?' *':'';
  if(t==='check')return `<label class="ck"><input type="checkbox" id="an-${k}" data-an="${k}" ${v?'checked':''}> ${esc(l)}</label>`;

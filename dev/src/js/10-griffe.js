@@ -4,7 +4,7 @@ const hdlIcon=cls=>L.divIcon({className:'hdl '+cls,iconSize:[14,14]});
 function renderHandles(){
  hdlLayer.clearLayers();rotHandle=null;rotLine=null;
  if(PR.bg&&PR.bg.edit&&bgRot){const m=L.marker(PR.bg.c,{draggable:true,icon:hdlIcon('mv'),title:'Hintergrund verschieben',zIndexOffset:2000}).addTo(hdlLayer);m.on('dragstart',()=>snap());m.on('drag',e=>{const q=e.target.getLatLng();PR.bg.c=[q.lat,q.lng];bgLayer&&bgLayer.setBounds(bgBounds())});m.on('dragend',()=>autosave())}
- const o=byId(selId);if(!o||tool.id!=='select')return;
+ const o=byId(selId);if(!o||tool.id!=='select'||selIds.size>1||!frei(o))return;
  if(o.type==='sign'||o.type==='lsa'){placeRotHandle(o);return}
  if(!o.pts)return;
  const closed=o.type==='area';
@@ -19,4 +19,24 @@ function placeRotHandle(o){
   rotHandle.on('dragstart',()=>snap());rotHandle.on('drag',e=>{const p=e.target.getLatLng();const oo=byId(selId);if(!oo)return;oo.rot=Math.round(bearing(oo.ll,[p.lat,p.lng]));rotLine.setLatLngs([oo.ll,[p.lat,p.lng]]);const g=groups.get(oo.id);g&&g.eachLayer(l=>l.setIcon&&l.setIcon(signIcon(oo,true)));const r=$('#pp-rot');if(r){r.value=oo.rot;$('#pp-rotn').value=oo.rot}});rotHandle.on('dragend',()=>refresh())}
  else{rotHandle.setLatLng(hl);rotLine.setLatLngs([o.ll,hl])}
 }
-map.on('zoomend',()=>{renderHandles();renderFrame()});
+map.on('zoomend',()=>{renderHandles();renderFrame();renderLabels()});
+
+/* Auswahl mit der Maus verschieben */
+const zug={an:false,eben:false};
+function zugStart(e){
+ if(e.originalEvent.button!==0||e.originalEvent.shiftKey)return;L.DomEvent.stop(e.originalEvent);
+ map.dragging.disable();const von=[e.latlng.lat,e.latlng.lng],alt=new Map(auswahl().map(o=>[o.id,clone(o)]));let los=false;
+ const p0=e.containerPoint;
+ const mv=ev=>{if(!los&&ev.containerPoint.distanceTo(p0)<4)return;if(!los){los=true;snap()}const d=xy([ev.latlng.lat,ev.latlng.lng],von);for(const [id,a] of alt){const o=byId(id);if(!o)continue;const f=q=>toLL(d,q);if(a.ll)o.ll=f(a.ll);if(a.pts)o.pts=a.pts.map(f);redrawObj(o)}hdlLayer.clearLayers();lblLayer.clearLayers()};
+ const up=()=>{map.off('mousemove',mv);document.removeEventListener('mouseup',up);map.dragging.enable();if(los){zug.eben=true;setTimeout(()=>zug.eben=false,50);refresh()}};
+ map.on('mousemove',mv);document.addEventListener('mouseup',up);
+}
+/* Auswahlrahmen: Umschalt + Ziehen auf der Karte */
+map.on('mousedown',e=>{
+ const oe=e.originalEvent;if(tool.id!=='select'||!oe.shiftKey||oe.button!==0)return;
+ map.dragging.disable();oe.preventDefault();const p0=e.containerPoint,d=document.createElement('div');d.className='sq';map.getContainer().appendChild(d);let p1=p0;
+ const mv=ev=>{p1=ev.containerPoint;Object.assign(d.style,{left:Math.min(p0.x,p1.x)+'px',top:Math.min(p0.y,p1.y)+'px',width:Math.abs(p1.x-p0.x)+'px',height:Math.abs(p1.y-p0.y)+'px'})};
+ const up=()=>{map.off('mousemove',mv);document.removeEventListener('mouseup',up);d.remove();map.dragging.enable();if(p0.distanceTo(p1)<5)return;zug.eben=true;setTimeout(()=>zug.eben=false,50);
+  const b=L.bounds(p0,p1);const drin=PR.objects.filter(o=>frei(o)&&(o.pts||[o.ll]).every(q=>b.contains(map.latLngToContainerPoint(q)))).map(o=>o.id);selectMany([...selIds,...drin])};
+ map.on('mousemove',mv);document.addEventListener('mouseup',up);
+});

@@ -14,9 +14,9 @@ const TOOLS=[
  {id:'text',l:'Text',i:'<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">T</text>'},
  {id:'measure',l:'Messen',i:'<path d="M3 16l13-13 5 5-13 13z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2" stroke="currentColor" stroke-width="1.5"/>'}
 ];
-const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'}};
+const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Verlauf der Umleitung klicken, an jeder Abbiegung ein Punkt. Doppelklick/Enter beendet.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
 function setTool(t){
- tool=typeof t==='string'?{id:t}:t;draft=[];draftLayer.clearLayers();
+ tool=typeof t==='string'?{id:t}:t;draft=[];draftLayer.clearLayers();if(tool.id!=='select'&&selIds.size)select(null);
  const d=TDEF[tool.id]||{};
  $('#map').classList.toggle('drawing',tool.id!=='select');
  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool.id)));
@@ -24,7 +24,7 @@ function setTool(t){
  const h=$('#hint');
  if(tool.id==='select'){h.hidden=true}else{h.hidden=false;$('#hint-t').textContent=tool.id==='sign'?`Z ${tool.code==='ZZ'?'(Zusatzzeichen)':tool.code} ${CATM[tool.code]?CATM[tool.code].name:''}: Standort klicken. Danach mit dem gelben Griff oder Taste R drehen.`:(d.hint||'');$('#hint-done').hidden=!(d.min&&!d.n)}
  renderHandles();
- if(tool.id==='select'){const so=byId(selId);if(so)redrawObj(so)}
+ if(tool.id==='select'){auswahl().forEach(redrawObj)}
 }
 function snapLL(e){
  if(!PR.ui.snap)return [e.latlng.lat,e.latlng.lng];
@@ -44,7 +44,8 @@ function drawDraft(cur){
  if(pts.length>1){const L_=plen(pts);$('#hint-t').textContent=(TDEF[tool.id]||{}).hint+'  Länge: '+nf(L_,1)+' m'}
 }
 map.on('click',e=>{
- if(tool.id==='select'){if(selId)select(null);return}
+ if(tool.id==='select'){if(selIds.size&&!zug.eben&&!e.originalEvent.shiftKey)select(null);return}
+ if(tool.id==='vorlage'){setzeVorlage([e.latlng.lat,e.latlng.lng],tool.objs);setTool('select');return}
  const q=snapLL(e);const d=TDEF[tool.id]||{};
  if(d.pt){placePoint(q);return}
  draft.push(q);drawDraft(null);
@@ -58,7 +59,7 @@ function placePoint(q){
  if(tool.id==='sign'){o={id:uid(),type:'sign',code:tool.code,v:tool.v!=null?tool.v:defV(tool.code),st:'neu',ll:q,rot:tool.rot||0,size:2};if(tool.code==='ZZ')o.text='Mo–Fr 7–17 h'}
  else if(tool.id==='lsa')o={id:uid(),type:'lsa',ll:q,rot:tool.rot||0,label:''};
  else o={id:uid(),type:'text',ll:q,text:'Text',size:3};
- PR.objects.push(o);selId=o.id;refresh();
+ PR.objects.push(o);waehle(o.id);refresh();
 }
 async function finishDraft(){
  const pts=[];for(const q of draft){if(!pts.length||dist(pts.at(-1),q)>.05)pts.push(q)}
@@ -84,6 +85,6 @@ async function finishDraft(){
   case 'mark':o={type:'mark',style:'voll',pts};break;
   case 'dim':o={type:'dim',cat:'frei',pts};break;
  }
- o.id=uid();PR.objects.push(o);selId=o.id;refresh();
+ o.id=uid();PR.objects.push(o);waehle(o.id);refresh();
  if(id==='dim')toast('Kategorie der Restbreite im Eigenschaftenfeld wählen');
 }
