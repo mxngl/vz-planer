@@ -11,7 +11,10 @@ Live: https://vz.nagel-hamburg.de
 | `public/` | Alles, was der Webserver ausliefert (App, Rechtstexte, Bibliotheken, Schriften, Icons, Service Worker) |
 | `caddy/vz.caddy` | Site-Block für den Caddyfile |
 | `deploy.sh` | Update auf dem Server: `git pull` plus Prüfung der Pflichtangaben |
-| `dev/` | Quelltext der App, Verkehrszeichenbilder (`vzimg.json`) und Build-Skript |
+| `dev/src/` | Quelltext der App: `index.html`, `css/app.css` und `js/NN-*.js` (werden in der Reihenfolge der Nummern zusammengefügt) |
+| `dev/vzimg.json` | Verkehrszeichenbilder der BASt |
+| `dev/build.py` | Build: `python3 dev/build.py` (nur Python 3 nötig) |
+| `test/` | Browser-Tests: `cd test && npm install && npx playwright install chromium`, dann `node test/run.mjs` |
 
 ## Update einspielen
 
