@@ -22,6 +22,8 @@ def zahl(v):
 
 
 def spanne(v):
+    if isinstance(v, (int, float)):
+        return f'{v} m'
     return '' if not v else (f'{v[0]} m' if v[0] == v[1] else f'{v[0]} bis {v[1]} m')
 
 

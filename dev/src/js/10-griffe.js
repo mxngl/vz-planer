@@ -27,7 +27,7 @@ function zugStart(e){
  if(e.originalEvent.button!==0||e.originalEvent.shiftKey)return;L.DomEvent.stop(e.originalEvent);
  map.dragging.disable();const von=[e.latlng.lat,e.latlng.lng],alt=new Map(auswahl().map(o=>[o.id,clone(o)]));let los=false;
  const p0=e.containerPoint;
- const mv=ev=>{if(!los&&ev.containerPoint.distanceTo(p0)<4)return;if(!los){los=true;snap()}const d=xy([ev.latlng.lat,ev.latlng.lng],von);for(const [id,a] of alt){const o=byId(id);if(!o)continue;const f=q=>toLL(d,q);if(a.ll)o.ll=f(a.ll);if(a.pts)o.pts=a.pts.map(f);redrawObj(o)}hdlLayer.clearLayers();lblLayer.clearLayers()};
+ const mv=ev=>{if(!los&&ev.containerPoint.distanceTo(p0)<4)return;if(!los){los=true;snap()}const d=xy([ev.latlng.lat,ev.latlng.lng],von);for(const [id,a] of alt){const o=byId(id);if(!o)continue;const f=q=>toLL(d,q);if(a.ll)o.ll=f(a.ll);if(a.pts)o.pts=a.pts.map(f);if(a.bp&&alt.size>1)o.bp=f(a.bp);redrawObj(o)}hdlLayer.clearLayers();lblLayer.clearLayers()};
  const up=()=>{map.off('mousemove',mv);document.removeEventListener('mouseup',up);map.dragging.enable();if(los){zug.eben=true;setTimeout(()=>zug.eben=false,50);refresh()}};
  map.on('mousemove',mv);document.addEventListener('mouseup',up);
 }

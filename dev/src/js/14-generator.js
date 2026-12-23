@@ -253,15 +253,17 @@ function generate(pts){
  const zz123=()=>a.tempo&&a.ort==='B'&&!kurz?[{code:'274',v:'-'+a.tempo}]:[];
  if(X.f)zusatz=zeichneRPZ();
  else if(fam==='edge'){
-  add_({type:'area',kind:'arbeit',label:'Arbeitsbereich',pts:LLs([...seg(0,L,0),...seg(0,L,w).reverse()])});
+  // w ist die gesperrte Breite bis zu den Leitelementen, so wie die Restbreite im Assistenten gerechnet wird
+  const wi=kurz?w:Math.max(.2,w-INNEN);
+  add_({type:'area',kind:'arbeit',label:'Arbeitsbereich',pts:LLs([...seg(0,L,0),...seg(0,L,wi).reverse()])});
   if(kurz){const kq=Math.min(1,w/2);
    add_({type:'baken',kind:'610-41',max:bakMax,lamps:'keine',pts:LLs(seg(0,L,w))});
    add_({type:'baken',kind:'610-41',max:kq,lamps:'keine',pts:LLs([at(0,0)[0],at(0,w)[0]])});
    add_({type:'baken',kind:'610-41',max:kq,lamps:'keine',pts:LLs([at(L,w)[0],at(L,0)[0]])})}
   else{const red=r.plan==='B I/14'||r.plan==='B I/18';
-   add_({type:'baken',kind:a.twoWay?'605-40':(a.mirror?'605-20':'605-10'),max:bakMax,lamps:'enden',pts:LLs(seg(0,L,w+.35))});
-   gitter(seg(0,L,w));gitter(seg(0,L,0));
-   quer([at(0,0)[0],at(0,w)[0]],red?{lamps:'rot',lmin:5}:{});quer([at(L,w)[0],at(L,0)[0]])}
+   add_({type:'baken',kind:a.twoWay?'605-40':(a.mirror?'605-20':'605-10'),max:bakMax,lamps:'enden',pts:LLs(seg(0,L,w))});
+   gitter(seg(0,L,wi));gitter(seg(0,L,0));
+   quer([at(0,0)[0],at(0,wi)[0]],red?{lamps:'rot',lmin:5}:{});quer([at(L,wi)[0],at(L,0)[0]])}
   if(rp[1])sign('123',-dz,-.8,false,{zz:zz123(),dl:dl(dz)});
   if(a.twoWay&&!X.one&&rp[1])sign('123',L+dzg,fb+.8,true,{zz:zz123(),dl:dl(dzg)});
   if(a.tempo&&a.ort==='B'&&!kurz){sign('278',L+5,-.8,false,{v:'-'+a.tempo,dl:'+5 m'});if(a.twoWay&&!X.one)sign('278',-5,fb+.8,true,{v:'-'+a.tempo,dl:'+5 m'})}
@@ -376,7 +378,7 @@ function generate(pts){
 function rpzHindernis(plan,a){
  const X=RPX(plan);if(!X.f)return '';
  if(X.nm&&a.mirror)return `${plan} lässt sich nicht spiegeln. Bitte am rechten Fahrbahnrand in Fahrtrichtung klicken.`;
- const fb=+a.fb||0,n=X.n?(TEIL()==='B'&&!a.twoWay&&X.n<4?2:X.n):0;
+ const fb=+a.fb||0,n=streifen(plan,a);
  if(n&&fb<n*2.75-1e-6)return `${plan} braucht die ganze Fahrbahnbreite mit ${n===2?'zwei':n===3?'drei':'vier'} Fahrstreifen, also mind. ${nf(n*2.75)} m. Eingetragen sind ${nf(fb)} m.`;
  return '';
 }
