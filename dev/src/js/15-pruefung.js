@@ -28,6 +28,10 @@ function runChecks(){
  const allS=obs.filter(o=>o.type==='sign').flatMap(o=>[o,...(o.zz||[]).map(z=>Object.assign({type:'sign'},z))]);const ers=[...new Set(allS.filter(isErsatz).map(vzNo))];
  if(ers.length)push('warn','Ersatzdarstellung statt amtlicher Abbildung bei Z '+ers.join(', Z ')+' – vor dem Einreichen die BASt-Abbildungen laden.','BASt, Verkehrszeichenkatalog 2017');else if(allS.length)push('ok','Alle Verkehrszeichen als amtliche BASt-Abbildung (VzKat 2017)','BASt');
  if(allS.some(z=>z.code==='ZZ'))push('info','Zusatzzeichen mit eigener Angabe (z. B. Z 1004-30 „400 m“, Z 1040/1042 Zeitangaben) sind als Ersatzdarstellung mit VzKat-Nummer gezeichnet; die Ausführung nach VzKat übernimmt der Hersteller.','VzKat 2017');
+ if(obs.length){const f=nichtGedruckt();if(f.length)push('err',`${f.length} ${f.length===1?'Objekt fehlt':'Objekte fehlen'} im PDF, weil ${f.length===1?'es':'sie'} außerhalb des Druckrahmens ${f.length===1?'liegt':'liegen'}. Unter „Ausgabe“ die Blätter auf „bei Bedarf mit Übersicht“ stellen.`,'Ausgabe',f[0].id);
+  const d=planSheets().find(s=>s.art==='detail'||s.art==='gesamt');if(PR.print.mode==='auto'&&d&&d.scale>250&&areas.length)push('info',`Der Detailplan hat den Maßstab 1:${d.scale}. Hamburg wünscht 1:250. Bei langen Arbeitsstellen den Plan auf Bauphasen oder Abschnitte aufteilen.`,'Merkblatt Verkehrszeichenplan Hamburg (11/2025)');
+  const h=EBENEN.filter(([k])=>lay(k).h&&obs.some(o=>ebene(o)===k));if(h.length)push('warn','Ausgeblendete Ebenen fehlen im PDF: '+h.map(x=>x[1]).join(', '),'Grundlage, Ebenen')}
+ routeChecks(push);hvChecks(push);
  const an=PR.antrag;const miss=AREQ.filter(([k])=>!String(an[k]||'').trim()).map(x=>x[1]);
  if(miss.length)push('warn','Antrag unvollständig: '+miss.join(', '),'§ 45 Abs. 6 StVO, RSA 21 Teil A 1.4');else push('ok','Pflichtangaben im Antrag vollständig','');
  if(an.v_mvas){const days=daysFrom(an.v_mvas,todayISO());if(days>3*365)push('warn','MVAS-Nachweis älter als 3 Jahre – viele Behörden verlangen einen aktuellen Nachweis.','z. B. Merkblatt Kreis Soest zur RSA 21')}
@@ -40,7 +44,7 @@ function renderChecks(){
  const b=$('#bdg');b.textContent=nE||nW||'';b.className='bdg'+(nE?'':' w');
  const ord={err:0,warn:1,info:2,ok:3};res.sort((a,b)=>ord[a.s]-ord[b.s]);
  $('#chk').innerHTML=`<p><b>${nE}</b> Fehler · <b>${nW}</b> Hinweise · <b>${res.filter(x=>x.s==='ok').length}</b> erfüllt</p>`+res.map((x,i)=>`<div class="st ${x.s}" ${x.id?`data-go="${x.id}" style="cursor:pointer"`:''}>${esc(x.t)}<small>${esc(x.src||'')}</small></div>`).join('');
- $('#chk').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const o=byId(el.dataset.go);if(!o)return;const pts=o.pts||[o.ll];map.fitBounds(L.latLngBounds(pts).pad(.6),{maxZoom:20});select(o.id)});
+ $('#chk').querySelectorAll('[data-go]').forEach(el=>el.onclick=()=>{const o=byId(el.dataset.go);if(!o)return;const pts=o.pts||[o.ll];if(!map.getBounds().contains(L.latLngBounds(pts)))map.fitBounds(L.latLngBounds(pts).pad(.6),{maxZoom:20});select(o.id)});
  lastChecks=res;
 }
 let lastChecks=[];

@@ -1,8 +1,36 @@
 /* ---------- Auswahl & Eigenschaften ---------- */
-function select(id){const prev=selId;selId=id;if(prev&&byId(prev))redrawObj(byId(prev));if(id&&byId(id))redrawObj(byId(id));renderHandles();renderProps()}
+/* selIds = alle markierten Objekte, selId = das zuletzt gewählte (für das Eigenschaftenfeld) */
+const auswahl=()=>PR.objects.filter(o=>selIds.has(o.id));
+function waehle(id){selId=id||null;selIds=new Set(id?[id]:[])}
+function selectMany(ids){const alt=selIds;selIds=new Set(ids);selId=[...selIds].at(-1)||null;for(const id of new Set([...alt,...selIds])){const o=byId(id);if(o)redrawObj(o)}renderHandles();renderProps()}
+function select(id,dazu,gruppe){
+ if(!id)return selectMany([]);
+ let ids=[id];const o=byId(id);if(gruppe&&o&&o.grp)ids=PR.objects.filter(x=>x.grp===o.grp&&frei(x)).map(x=>x.id);
+ if(dazu){const n=new Set(selIds);if(n.has(id)&&!gruppe)ids.forEach(x=>n.delete(x));else ids.forEach(x=>n.add(x));return selectMany([...n])}
+ selectMany(ids)}
+const alleWaehlen=()=>selectMany(PR.objects.filter(o=>frei(o)&&o.type!=='road').map(o=>o.id));
+function loescheAuswahl(){const n=selIds.size;if(!n)return;snap();PR.objects=PR.objects.filter(o=>!selIds.has(o.id)&&!selIds.has(o.rid));waehle(null);refresh();if(n>1)toast(n+' Objekte gelöscht (Strg+Z macht es rückgängig)')}
+function aendereAuswahl(f){snap();auswahl().forEach(f);refresh()}
+
+/* Zwischenablage: gilt auch für andere Projekte und Tabs dieses Browsers */
+const CLIP=DBN+'.ablage';let maus=null;
+map.on('mousemove',e=>{maus=[e.latlng.lat,e.latlng.lng]});map.on('mouseout',()=>{maus=null});
+const mitte=objs=>{const c=L.latLngBounds(objs.flatMap(o=>o.pts||[o.ll])).getCenter();return [c.lat,c.lng]};
+const relativ=objs=>{const m=mitte(objs);return objs.map(o=>{const c=clone(o);if(c.ll)c.ll=xy(c.ll,m);if(c.pts)c.pts=c.pts.map(q=>xy(q,m));return c})};
+function einfuegen(rel,m){const g=new Map(),neu=rel.map(o=>{const c=clone(o);c.id=uid();if(c.grp){if(!g.has(c.grp))g.set(c.grp,uid());c.grp=g.get(c.grp)}if(c.ll)c.ll=toLL(c.ll,m);if(c.pts)c.pts=c.pts.map(q=>toLL(q,m));return c});snap();PR.objects.push(...neu);selIds=new Set(neu.map(o=>o.id));selId=neu.at(-1).id;refresh();return neu}
+function kopieren(still){const a=auswahl();if(!a.length)return false;try{localStorage.setItem(CLIP,JSON.stringify({o:relativ(a),m:mitte(a)}))}catch(_){toast('Kopieren nicht möglich');return false}if(!still)toast(a.length===1?'Objekt kopiert':a.length+' Objekte kopiert');return true}
+function einsetzen(){let d=null;try{d=JSON.parse(localStorage.getItem(CLIP)||'null')}catch(_){}if(!d||!d.o.length)return toast('Zwischenablage ist leer');const c=map.getCenter();const m=maus||(map.getBounds().contains(d.m)?toLL([2,-2],d.m):[c.lat,c.lng]);einfuegen(d.o,m)}
+function duplizieren(){const a=auswahl();if(a.length)einfuegen(relativ(a),toLL([2,-2],mitte(a)))}
+
+/* Eigene Vorlagen */
+async function vorlageSpeichern(){const a=auswahl();if(!a.length)return;const n=await modal(`<h2>Als Vorlage speichern</h2><p class="small">${a.length} ${a.length===1?'Objekt':'Objekte'}</p><div class="frm"><label>Name<input type="text" data-ret value="Neue Vorlage"></label></div>`,[['Speichern','__input','y'],['Abbrechen',null,'']]);if(!n)return;await dbPut('templates',{id:uid(),name:n,objs:relativ(a),t:Date.now()});await renderVorlagen();toast('Vorlage gespeichert')}
+function setzeVorlage(m,objs){einfuegen(objs,m)}
+async function renderVorlagen(){const L_=(await dbAll('templates')).sort((a,b)=>a.name.localeCompare(b.name,'de'));const el=$('#tpls');
+ el.innerHTML=L_.map(t=>`<div class="tpl" data-id="${t.id}"><span>${esc(t.name)}</span><button class="btn" data-a="set">Einfügen</button><button class="btn r" data-a="del" aria-label="${esc(t.name)} löschen">Löschen</button></div>`).join('')||'<p class="small">Noch keine Vorlagen.</p>';
+ el.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{const t=L_.find(x=>x.id===b.closest('[data-id]').dataset.id);if(b.dataset.a==='set')setTool({id:'vorlage',objs:t.objs});else if(await frage('Vorlage löschen',`„${t.name}“ löschen?`,'Löschen','r')){await dbDel('templates',t.id);renderVorlagen()}})}
 const opt=(arr,v)=>arr.map(([k,l])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(l)}</option>`).join('');
 function renderProps(){
- const box=$('#props');const o=byId(selId);
+ const box=$('#props');if(selIds.size>1)return propsMehrere(box);const o=byId(selId);
  if(!o){box.hidden=true;box.innerHTML='';return}
  let title='',body='';
  const meta=t=>`<div class="meta">${t}</div>`;
@@ -27,19 +55,29 @@ function renderProps(){
   case 'mark':title='Gelbe Markierung';body+=`<label>Art<select data-k="style">${opt(Object.entries(MARKN),o.style)}</select></label>`+meta('Länge '+nf(plen(o.pts),1)+' m');break;
   case 'dim':{const v=dist(o.pts[0],o.pts[1]);const st=dimStatus(o,v);title='Restbreite';body+=`<label>Kategorie<select data-k="cat">${opt(DIMCATS,o.cat)}</select></label>`+meta(`<b>${nf(v)} m</b>`+(st.m?` · Mindestmaß ${nf(st.m.min)} m${st.m.exc?' (Ausnahme '+nf(st.m.exc)+' m)':''} · ${st.s==='ok'?'eingehalten':st.s==='warn'?'nur als Ausnahme':'unterschritten'}<br><span class="small">${esc(st.m.src)}</span>`:''));break}
  }
- if(o.grp)body+=`<p class="small">Teil einer vom Assistenten erzeugten Gruppe.</p>`;
- body+=`<div class="btns"><button class="btn" id="pp-dup">Duplizieren</button>${o.grp?'<button class="btn" id="pp-grp">Gruppe löschen</button>':''}<button class="btn r" id="pp-del">Löschen</button></div>`;
+ if(o.type==='route'){title='Umleitung '+esc(o.nr||'');body+=routeProps(o)}
+ body+=`<div class="btns"><button class="btn" id="pp-dup">Duplizieren</button>${o.grp?'<button class="btn" id="pp-grp">Ganze Gruppe</button>':''}<button class="btn r" id="pp-del">Löschen</button></div>`;
  box.innerHTML=`<h3><span>${title}</span><button id="pp-x" aria-label="Schließen">×</button></h3><div class="pp">${body}</div>`;
  box.hidden=false;
  box.querySelectorAll('[data-k]').forEach(el=>{el.addEventListener('change',()=>{snap();const k=el.dataset.k;let v=el.type==='checkbox'?el.checked:el.value;if(['w','max','elem','size','rot','h'].includes(k))v=parseFloat(String(v).replace(',','.'))||0;if(k==='nl')v=el.value===''?'auto':Math.max(0,parseInt(el.value)||0);o[k]=v;if(k==='code'){o.v=defV(v);if(v==='ZZ'&&!o.text)o.text='Mo–Fr 7–17 h'}if(o.type==='schranke'){if(o.kind==='gitter')o.h=100;if(+o.h===500&&o.elem<1.6)o.elem=1.6}refresh()})});
  const r=$('#pp-rot');if(r){let taken=false;const setR=v=>{o.rot=((Math.round(v)%360)+360)%360;$('#pp-rotn').value=o.rot;r.value=o.rot;redrawObj(o);placeRotHandle(o)};r.addEventListener('input',()=>{if(!taken){snap();taken=true}setR(+r.value)});r.addEventListener('change',()=>{taken=false;refresh()});$('#pp-rotn').addEventListener('change',e=>{snap();setR(+e.target.value||0);refresh()});$('#pp-rl').onclick=()=>{snap();setR((o.rot||0)-15);refresh()};$('#pp-rr').onclick=()=>{snap();setR((o.rot||0)+15);refresh()}}
  box.querySelectorAll('[data-zzdel]').forEach(b=>b.onclick=()=>{snap();o.zz.splice(+b.dataset.zzdel,1);refresh()});
  const za=$('#zz-addb');if(za)za.onclick=async()=>{const c=$('#zz-add').value;let z={code:c,v:''};if(c==='ZZ'){const t=await modal('<h2>Zusatzzeichen</h2><div class="frm"><label>Text (max. 2 Zeilen)<input type="text" data-ret value="Mo–Fr 7–17 h"></label></div>',[['Übernehmen','__input','y'],['Abbrechen',null,'']]);if(!t)return;z.text=t}snap();o.zz=o.zz||[];o.zz.push(z);refresh()};
+ if(o.type==='route')bindRouteProps(o);
  $('#pp-x').onclick=()=>select(null);
- $('#pp-del').onclick=()=>{snap();PR.objects=PR.objects.filter(x=>x.id!==o.id);selId=null;refresh()};
- $('#pp-dup').onclick=()=>duplicate(o);
- const gb=$('#pp-grp');if(gb)gb.onclick=()=>{snap();const g=o.grp;PR.objects=PR.objects.filter(x=>x.grp!==g);selId=null;refresh();toast('Gruppe gelöscht')};
+ $('#pp-del').onclick=loescheAuswahl;
+ $('#pp-dup').onclick=duplizieren;
+ const gb=$('#pp-grp');if(gb)gb.onclick=()=>select(o.id,false,true);
 }
 function rotRow(o){return `<div><div class="fl">Ausrichtung (° gegen Nord, Fuß zeigt zum Verkehr)</div><div class="rotrow"><button id="pp-rl" aria-label="15° links">⟲</button><input type="range" id="pp-rot" min="0" max="359" value="${Math.round(o.rot||0)}" aria-label="Drehung"><button id="pp-rr" aria-label="15° rechts">⟳</button><input type="number" id="pp-rotn" value="${Math.round(o.rot||0)}" aria-label="Grad"></div></div>`}
-function duplicate(o){snap();const c=clone(o);c.id=uid();delete c.grp;const sh=q=>toLL([2,-2],q);if(c.ll)c.ll=sh(c.ll);if(c.pts)c.pts=c.pts.map(sh);PR.objects.push(c);selId=c.id;refresh()}
-function moveSel(dx,dy){const o=byId(selId);if(!o)return;const f=q=>toLL([dx,dy],q);if(o.ll)o.ll=f(o.ll);if(o.pts)o.pts=o.pts.map(f);redrawObj(o);renderHandles();clearTimeout(moveSel.t);moveSel.t=setTimeout(refresh,400)}
+function moveSel(dx,dy){const f=q=>toLL([dx,dy],q);for(const o of auswahl()){if(o.ll)o.ll=f(o.ll);if(o.pts)o.pts=o.pts.map(f);redrawObj(o)}renderHandles();clearTimeout(moveSel.t);moveSel.t=setTimeout(refresh,400)}
+function propsMehrere(box){
+ const a=auswahl(),z=a.filter(o=>o.type==='sign'||o.type==='lsa');const gr=new Set(a.map(o=>o.grp||o.id)).size===1&&a[0].grp;
+ box.innerHTML=`<h3><span>${a.length} Objekte</span><button id="pp-x" aria-label="Schließen">×</button></h3><div class="pp"><div class="meta">Ziehen oder Pfeiltasten verschieben alle gemeinsam.</div>${z.length?`<div><div class="fl">${z.length} Zeichen drehen</div><div class="btns" style="margin-top:4px"><button class="btn" id="pm-l">−15°</button><button class="btn" id="pm-r">+15°</button><button class="btn" id="pm-u">Umkehren</button></div></div>`:''}${z.some(o=>o.type==='sign')?`<label>Status der Zeichen<select id="pm-st">${opt([['','–'],['neu','Neu (anzuordnen)'],['bestand','Bestand, bleibt'],['abdecken','Bestand, abdecken']],'')}</select></label>`:''}<div class="btns"><button class="btn" id="pm-dup">Duplizieren</button><button class="btn" id="pm-g">${gr?'Gruppe auflösen':'Gruppieren'}</button><button class="btn" id="pm-t">Als Vorlage</button><button class="btn r" id="pm-del">Löschen</button></div></div>`;
+ box.hidden=false;$('#pp-x').onclick=()=>select(null);
+ const dreh=d=>aendereAuswahl(o=>{if(o.type==='sign'||o.type==='lsa')o.rot=(((+o.rot||0)+d)%360+360)%360});
+ if(z.length){$('#pm-l').onclick=()=>dreh(-15);$('#pm-r').onclick=()=>dreh(15);$('#pm-u').onclick=()=>dreh(180)}
+ const st=$('#pm-st');if(st)st.onchange=()=>{const v=st.value;if(v)aendereAuswahl(o=>{if(o.type==='sign')o.st=v})};
+ $('#pm-dup').onclick=duplizieren;$('#pm-del').onclick=loescheAuswahl;$('#pm-t').onclick=vorlageSpeichern;
+ $('#pm-g').onclick=()=>{const g=uid();aendereAuswahl(o=>{if(gr)delete o.grp;else o.grp=g})};
+}

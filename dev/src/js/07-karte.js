@@ -14,14 +14,16 @@ const BASE={
 };
 const HHB=[[53.38,9.72],[53.75,10.34]];
 if(!window.L){$('#fatal').hidden=false;throw new Error('Leaflet fehlt')}
-const map=L.map('map',{zoomSnap:.25,zoomDelta:.5,maxZoom:23,minZoom:5,doubleClickZoom:false,boxZoom:false,attributionControl:true});
+const map=L.map('map',{zoomSnap:.25,zoomDelta:.5,maxZoom:23,minZoom:5,doubleClickZoom:false,boxZoom:false,attributionControl:true,zoomControl:false,preferCanvas:false});
+L.control.zoom({position:'bottomright',zoomInTitle:'Vergrößern',zoomOutTitle:'Verkleinern'}).addTo(map);
 map.attributionControl.setPrefix('Leaflet');
 L.control.scale({imperial:false,maxWidth:160}).addTo(map);
 map.createPane('bgPane').style.zIndex=250;
-const objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map);
+map.createPane('cadPane').style.zIndex=260;
+map.createPane('lblPane').style.zIndex=640;map.getPane('lblPane').style.pointerEvents='none';
+const objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map),lblLayer=L.layerGroup().addTo(map);
 let baseLayer=null,curBase=null,pendingGl=null,baseTok=0,tileOK=0,tileErr=0,bannerShown=false,vecP=null,vecFail=false;
 function hasGL(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}
-const loadJs=src=>new Promise((res,rej)=>{const t=document.createElement('script');t.src=src;t.onload=res;t.onerror=()=>rej(new Error('Skript nicht geladen: '+src));document.head.appendChild(t)});
 function loadVec(){
  if(vecP)return vecP;
  vecP=(async()=>{

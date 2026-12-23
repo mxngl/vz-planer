@@ -23,6 +23,8 @@ const srv = createServer(async (q, a) => {
 const url = `http://localhost:${srv.address().port}/`;
 const browser = await chromium.launch(process.env.CHROMIUM ? {executablePath: process.env.CHROMIUM} : {});
 
+/* Wartet auf den Start der App. evaluate statt waitForFunction, weil die CSP eval beim Nachfragen sperrt. */
+const bereit = async p => { for (let i = 0; i < 200; i++) { if (await p.evaluate(() => !!window.__vzp && window.__vzp('typeof bereit==="undefined"||bereit')).catch(() => false)) break; await p.waitForTimeout(50); } };
 /* Neue Seite mit leerem Speicher. app('Ausdruck') wertet Code im Gültigkeitsbereich der App aus. */
 async function seite(opt = {}) {
   const ctx = opt.ctx || await browser.newContext({viewport: {width: 1440, height: 900}, acceptDownloads: true, serviceWorkers: 'block', ...opt.kontext});
@@ -30,7 +32,7 @@ async function seite(opt = {}) {
   p.on('pageerror', e => p.fehler.push(e.message));
   p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) p.fehler.push(m.text()); });
   await p.route(u => u.hostname !== 'localhost', r => opt.netz ? opt.netz(r) : r.abort());
-  await p.goto(url + (opt.pfad || '')); await p.waitForFunction(() => window.__vzp && window.__vzp('typeof PR') === 'object'); await p.waitForTimeout(300);
+  await p.goto(url + (opt.pfad || '')); await bereit(p); await p.waitForTimeout(150);
   p.app = (code, arg) => p.evaluate(([c, a]) => { window.__arg = a; return window.__vzp(c); }, [code, arg]);
   return p;
 }
@@ -42,7 +44,7 @@ for (const f of (await readdir(join(hier, 'faelle'))).filter(f => f.endsWith('.m
   for (const [name, fn] of Object.entries((await import(join(hier, 'faelle', f))).default)) {
     const voll = f.replace('.mjs', '') + ': ' + name; if (filter.length && !filter.some(x => voll.includes(x))) continue;
     const t = Date.now();
-    try { await fn({seite, pruefe, gleich, browser, url}); ok++; console.log(`✓ ${voll} (${Date.now() - t} ms)`); }
+    try { await fn({seite, bereit, pruefe, gleich, browser, url}); ok++; console.log(`✓ ${voll} (${Date.now() - t} ms)`); }
     catch (e) { rot.push(voll); console.log(`✗ ${voll}\n   ${String(e.message).split('\n').slice(0, 4).join('\n   ')}`); }
     for (const c of browser.contexts()) await c.close();
   }

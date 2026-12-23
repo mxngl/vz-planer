@@ -1,0 +1,24 @@
+export default {
+  async 'Mehrfachauswahl löschen, kopieren, einfügen'({seite, gleich, pruefe}) {
+    const p = await seite(); await p.app('modalEnd&&modalEnd(null)'); await p.app('loadDemo()'); const n = await p.app('PR.objects.length');
+    await p.keyboard.press('Control+a'); const m = await p.app('selIds.size'); pruefe(m > 10, 'nur ' + m + ' ausgewählt');
+    await p.keyboard.press('Control+c'); await p.keyboard.press('Control+v'); gleich(await p.app('PR.objects.length'), n + m);
+    await p.keyboard.press('Delete'); gleich(await p.app('PR.objects.length'), n); await p.keyboard.press('Control+z'); gleich(await p.app('PR.objects.length'), n + m);
+  },
+  async 'Auswahl mit der Maus ziehen und mit Rahmen wählen'({seite, pruefe, gleich}) {
+    const p = await seite(); await p.app('modalEnd&&modalEnd(null)');
+    await p.app("PR.objects=[{id:'a',type:'area',kind:'arbeit',pts:[[0,0],[20,0],[20,10],[0,10]].map(q=>toLL(q,[53.55,10]))}];map.setView([53.55,10],20,{animate:false});refresh()");
+    const s = await p.app("(()=>{const r=map.getContainer().getBoundingClientRect(),q=map.latLngToContainerPoint(toLL([10,5],[53.55,10]));return [r.left+q.x,r.top+q.y]})()");
+    await p.keyboard.down('Shift'); await p.mouse.move(s[0] - 260, s[1] + 160); await p.mouse.down(); await p.mouse.move(s[0] + 260, s[1] - 160, {steps: 4}); await p.mouse.up(); await p.keyboard.up('Shift'); gleich(await p.app('[...selIds]'), ['a'], 'Rahmen');
+    const v = await p.app('PR.objects[0].pts[0]'); await p.waitForTimeout(80); await p.mouse.move(...s); await p.mouse.down(); await p.mouse.move(s[0] + 60, s[1], {steps: 5}); await p.mouse.up(); await p.waitForTimeout(80);
+    pruefe((await p.app('PR.objects[0].pts[0]'))[1] > v[1], 'nicht verschoben'); gleich(await p.app('[...selIds]'), ['a'], 'Auswahl nach dem Ziehen');
+  },
+  async 'gesperrte und ausgeblendete Ebenen'({seite, gleich, pruefe}) {
+    const p = await seite(); await p.app('loadDemo()'); await p.app("PR.ui.lay={sign:{l:true},dim:{h:true}};refresh();alleWaehlen()");
+    gleich(await p.app("auswahl().filter(o=>o.type==='sign'||o.type==='dim').length"), 0); pruefe((await p.app('runChecks()')).some(c => /Ausgeblendete/.test(c.t)), 'kein Hinweis auf ausgeblendete Ebene');
+  },
+  async 'Beschriftungen überdecken weder Zeichen noch einander'({seite, gleich}) {
+    const p = await seite(); await p.app('loadDemo()');
+    const n = await p.app("(()=>{const px=q=>{const p=map.latLngToLayerPoint(q);return [p.x,p.y]};const l=layoutLabels(PR.objects,px,{sym:34,fs:12,fd:12,fm:13,tw:tw_});const ov=(a,b)=>Math.min(a[2],b[2])-Math.max(a[0],b[0])>1&&Math.min(a[3],b[3])-Math.max(a[1],b[1])>1;let n=0;const z=PR.objects.filter(o=>o.type==='sign'||o.type==='lsa').map(o=>symbolBox(o,px,34));l.forEach((a,i)=>{z.forEach(r=>{if(ov(a.b,r))n++});l.slice(i+1).forEach(b=>{if(ov(a.b,b.b))n++})});return n})()"); gleich(n, 0, 'Überdeckungen');
+  }
+};
