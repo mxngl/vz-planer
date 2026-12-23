@@ -126,7 +126,7 @@ async function pdfUmleitung(doc,T,wrap,sh=planSheets().find(s=>s.art==='umleitun
  const cv=document.createElement('canvas');cv.width=Wp;cv.height=Hp;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);
  const P=q=>map.project(L.latLng(q[0],q[1]),22),a=P(f.nw),e=P(f.se),toPx=q=>{const p=P(q);return [(p.x-a.x)*Wp/(e.x-a.x),(p.y-a.y)*Hp/(e.y-a.y)]};
  const note=await drawBackground(ctx,Wp,Hp,f,k);
- for(const o of PR.objects)if(o.type==='road'){const rb=ribbon(o.pts,+o.w||3);if(!rb.length)continue;ctx.beginPath();rb.forEach((q,i)=>{const [x,y]=toPx(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();const st=ROADST[o.kind]||ROADST.fahrbahn;ctx.fillStyle=st.fill;ctx.fill();ctx.strokeStyle=st.edge;ctx.lineWidth=.15*k;ctx.stroke()}
+ printNetz(ctx,PR.objects,toPx,.08*k);
  const sperr=PR.objects.filter(o=>o.type==='area'&&(o.kind==='sperr'||o.kind==='arbeit'));
  for(const o of sperr){ctx.beginPath();o.pts.forEach((q,i)=>{const [x,y]=toPx(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=ctx.strokeStyle=RED;ctx.lineWidth=1.2*k;ctx.stroke();ctx.fill()}
  routes.forEach(o=>printRoute(ctx,o,toPx,k));

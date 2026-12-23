@@ -20,8 +20,9 @@ map.attributionControl.setPrefix('Leaflet');
 L.control.scale({imperial:false,maxWidth:160}).addTo(map);
 map.createPane('bgPane').style.zIndex=250;
 map.createPane('cadPane').style.zIndex=260;
+map.createPane('netzPane').style.zIndex=390;map.getPane('netzPane').style.pointerEvents='none';
 map.createPane('lblPane').style.zIndex=640;map.getPane('lblPane').style.pointerEvents='none';
-const objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map),lblLayer=L.layerGroup().addTo(map);
+const netzLayer=L.layerGroup().addTo(map),objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map),lblLayer=L.layerGroup().addTo(map);
 let baseLayer=null,curBase=null,pendingGl=null,baseTok=0,tileOK=0,tileErr=0,bannerShown=false,vecP=null,vecFail=false;
 function hasGL(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}
 function loadVec(){

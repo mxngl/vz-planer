@@ -388,7 +388,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
    Alle Dateien in dev/src/js werden beim Build in der Reihenfolge ihrer Nummer
    zu einem Skript zusammengefügt und teilen sich einen Gültigkeitsbereich.
    ===================================================================== */
-const MODUS="live",VERSION="2fb7f76c";
+const MODUS="live",VERSION="f074d85f";
 // Bibliotheken, die erst bei Bedarf geladen werden
 const LIB={
  ml:'vendor/maplibre/maplibre-gl-csp.js',mlcss:'vendor/maplibre/maplibre-gl.css',mlworker:'vendor/maplibre/maplibre-gl-csp-worker.js',mlbridge:'vendor/maplibre/leaflet-maplibre-gl.js',
@@ -464,6 +464,118 @@ function distPtSeg(q,a,b){const ab=sub(b,a),aq=sub(q,a);const t=Math.max(0,Math.
 function inPoly(q,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>q[1])!==(b[1]>q[1])&&q[0]<(b[0]-a[0])*(q[1]-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
 function distToArea(pt,area){const poly=area.pts.map(q=>xy(q,pt));if(inPoly([0,0],poly))return 0;let m=1e9;for(let i=0;i<poly.length;i++)m=Math.min(m,distPtSeg([0,0],poly[i],poly[(i+1)%poly.length]));return m}
 function areaM2(pts){if(!pts||pts.length<3)return 0;const {p}=local(pts);let s=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];s+=a[0]*b[1]-b[0]*a[1]}return Math.abs(s/2)}
+/* ---------- Straßennetz: Straßen und Wege verbinden ----------
+   Straßen gleicher Art, die sich kreuzen oder deren Enden aufeinandertreffen, werden zu einer Fläche zusammengefasst:
+   keine durchlaufenden Ränder, ausgerundete Ecken, weicher Übergang bei unterschiedlicher Breite.
+   Die Objekte selbst bleiben unverändert, nur die Darstellung (Karte und Druck) entsteht hier.
+   o.solo = nicht verbinden (Brücke, Unterführung); o.oben = Weg über die Fahrbahn zeichnen; o.er = Eckausrundung in m */
+const NETZ_ER=6,NETZ_LUFT=1.5,NETZ_WEG=1.5,NETZ_RAND=1; // Ausrundung der Fahrbahn; Lücke, die noch als verbunden gilt; Ausrundung freier Wege; Aufweitung eines Wegs am Fahrbahnrand (m)
+const netzArt=o=>o.kind||'fahrbahn';
+/* Ergebnis in Zeichenreihenfolge: [{kind, ids, ringe:[[lat,lng]…], mitte:[[lat,lng]…]}]; alle Ringe gleich orientiert, Füllregel nonzero */
+function strassenNetz(objs){
+ const S=objs.filter(o=>o.type==='road'&&o.pts&&o.pts.length>1&&plen(o.pts)>.05);if(!S.length)return [];
+ const o0=S[0].pts[0],ll=q=>toLL(q,o0);
+ const R=S.map((o,i)=>{const p=o.pts.map(q=>xy(q,o0)).filter((q,k,a)=>!k||vlen(sub(q,a[k-1]))>.01);return {o,i,kind:netzArt(o),w:Math.max(.2,+o.w||3),roh:p,ende:[null,null],schnitt:[]}}).filter(r=>r.roh.length>1);
+ const lang=p=>cumLen(p).at(-1),pfad=(p,a,b)=>{const c=cumLen(p);return [along(p,c,a)[0],...p.filter((_,i)=>c[i]>a+1e-6&&c[i]<b-1e-6),along(p,c,b)[0]]};
+ // nächster Punkt der Linie: [Abstand, Station, Punkt, Richtung]
+ const lot=(q,p)=>{const c=cumLen(p);let b=null;for(let i=1;i<p.length;i++){const d=sub(p[i],p[i-1]),l=vlen(d)||1,u=mul(d,1/l),v=sub(q,p[i-1]),t=Math.max(0,Math.min(l,v[0]*u[0]+v[1]*u[1])),f=add(p[i-1],mul(u,t)),a=vlen(sub(q,f));if(!b||a<b[0])b=[a,c[i-1]+t,f,u]}return b};
+ const kreuz=(a,b,c,d)=>{const u=sub(b,a),v=sub(d,c),n=u[0]*v[1]-u[1]*v[0];if(Math.abs(n)<1e-9)return null;const w=sub(c,a);return [(w[0]*v[1]-w[1]*v[0])/n,(w[0]*u[1]-w[1]*u[0])/n]};
+ const schnitte=(p,q)=>{const cp=cumLen(p),cq=cumLen(q),e=[];for(let i=1;i<p.length;i++)for(let j=1;j<q.length;j++){const k=kreuz(p[i-1],p[i],q[j-1],q[j]);if(!k||k[0]<-1e-9||k[0]>1+1e-9||k[1]<-1e-9||k[1]>1+1e-9)continue;const s=cp[i-1]+k[0]*(cp[i]-cp[i-1]);if(!e.some(x=>Math.abs(x[0]-s)<.01))e.push([s,cq[j-1]+k[1]*(cq[j]-cq[j-1]),along(p,cp,s)[0],Math.abs(unit(sub(p[i],p[i-1]))[0]*unit(sub(q[j],q[j-1]))[1]-unit(sub(p[i],p[i-1]))[1]*unit(sub(q[j],q[j-1]))[0])])}return e};
+ // Straßenende e (0 = Anfang, 1 = Ende): Punkt und Richtung nach außen
+ const kopf=(r,e)=>{const p=r.roh,n=p.length;return e?[p[n-1],unit(sub(p[n-1],p[n-2]))]:[p[0],unit(sub(p[0],p[1]))]};
+ const winkel=(u,v)=>Math.acos(Math.max(-1,Math.min(1,u[0]*v[0]+u[1]*v[1])))/D2R;
+ /* Knoten {kind, q, t: Teilnehmer {r, e: 0/1 Ende oder null = läuft durch, s}} */
+ const K=[];
+ const knoten=(kind,q,t)=>K.push({kind,q,t});
+ const verb=(a,b)=>{
+  const X=schnitte(a.roh,b.roh),la=lang(a.roh),lb=lang(b.roh),fertig=[[0,0],[0,0]];
+  for(const [s,u,q,sn] of X){const f=(l,s,w)=>{const m=Math.min(w/2/Math.max(sn,.3)+NETZ_LUFT,l/2);return s<m?0:l-s<m?1:null};const ea=f(la,s,b.w),eb=f(lb,u,a.w);if(ea!=null)fertig[0][ea]=1;if(eb!=null)fertig[1][eb]=1;knoten(a.kind,q,[{r:a,e:ea,s},{r:b,e:eb,s:u}])}
+  for(const [r,z,m] of [[a,b,0],[b,a,1]])for(const e of [0,1]){if(fertig[m][e]||X.some(x=>{const s=x[m];return (e?(m?lb:la)-s:s)<z.w/2/Math.max(x[3],.3)*2+NETZ_LUFT}))continue; // endet kurz hinter einer Kreuzung
+   const [q,d]=kopf(r,e),[ab,s,f,u]=lot(q,z.roh);if(ab>z.w/2+NETZ_LUFT)continue;
+   // Trifft das Ende auf ein Ende der anderen Straße?
+   let ez=null;for(const k of [0,1]){const [qz]=kopf(z,k);if(vlen(sub(q,qz))<=Math.hypot(z.w,r.w)/2+NETZ_LUFT&&(lot(qz,r.roh)[0]<=r.w/2+NETZ_LUFT)&&(ez==null||vlen(sub(q,qz))<vlen(sub(q,kopf(z,ez)[0]))))ez=k}
+   if(ez!=null){const [qz,dz]=kopf(z,ez),w=winkel(d,dz);if(w<20)continue; // gleiche Richtung: Straßen liegen nebeneinander
+    if(w>165&&Math.abs(sub(q,qz)[0]*d[1]-sub(q,qz)[1]*d[0])>Math.max(r.w,z.w)*.6)continue; // versetzt
+    let n=w>165?(r.w>z.w?q:qz):mul(add(q,qz),.5);const k=w<165&&kreuz(q,add(q,d),qz,add(qz,dz)),max=Math.max(r.w,z.w)*1.5+NETZ_LUFT;if(k&&Math.abs(k[0])<max&&Math.abs(k[1])<max)n=add(q,mul(d,k[0]));
+    fertig[m][e]=fertig[1-m][ez]=1;knoten(r.kind,n,[{r,e},{r:z,e:ez}]);continue}
+   const sn=Math.abs(d[0]*u[1]-d[1]*u[0]);if(sn<.3)continue; // verläuft daneben
+   const c=cumLen(z.roh);let n=f,sz=s;for(let i=1;i<z.roh.length;i++){const k=kreuz(q,add(q,d),z.roh[i-1],z.roh[i]);if(k&&k[1]>=0&&k[1]<=1&&k[0]>-.01&&k[0]<=(z.w/2+NETZ_LUFT)/sn+.1){n=add(q,mul(d,k[0]));sz=c[i-1]+k[1]*(c[i]-c[i-1]);break}}
+   fertig[m][e]=1;knoten(r.kind,n,[{r,e},{r:z,e:null,s:sz}])}
+ };
+ const V=R.filter(r=>!r.o.solo);
+ for(let i=0;i<V.length;i++){const a=V[i];
+  if(a.roh.length>3&&vlen(sub(a.roh[0],a.roh.at(-1)))<=NETZ_LUFT)knoten(a.kind,mul(add(a.roh[0],a.roh.at(-1)),.5),[{r:a,e:0},{r:a,e:1}]); // Ring, z. B. Kreisfahrbahn
+  for(let j=i+1;j<V.length;j++)if(a.kind===V[j].kind)verb(a,V[j])}
+ // Knoten an derselben Stelle zusammenfassen, eine durchlaufende Straße gibt die Lage vor
+ const N=[];
+ for(const k of K.sort((a,b)=>b.t.some(x=>x.e==null)-a.t.some(x=>x.e==null))){const g=N.find(n=>n.kind===k.kind&&vlen(sub(n.q,k.q))<1.5);if(!g){N.push(k);continue}
+  for(const t of k.t)if(!g.t.some(x=>x.r===t.r&&(x.e===t.e||x.e==null)))g.t.push(t)}
+ for(const n of N)for(const t of n.t)if(t.e!=null)t.r.ende[t.e]=n.q;
+ // Achsen bis in die Knoten verlängern bzw. dort kürzen
+ for(const r of R){let p=r.roh.slice();for(const e of [1,0]){const q=r.ende[e];if(!q)continue;if(!e)p.reverse();
+   const l=lot(q,p),L=lang(p),da=vlen(sub(q,p.at(-1)));if(da<=.02){}else if(l[0]<.02&&l[1]<L-.01&&l[1]>L/2)p=pfad(p,0,l[1]);else{const d=unit(sub(p.at(-1),p.at(-2)));if(winkel(d,unit(sub(q,p.at(-1))))<1||da<vlen(sub(p.at(-1),p.at(-2)))*.15)p[p.length-1]=q;else p.push(q)}
+   if(!e)p.reverse()}
+  r.p=p.length>1?p:r.roh}
+ // Wege, die an einer Fahrbahn enden, laufen unter ihr bis zur Achse weiter
+ const F=V.filter(r=>r.kind==='fahrbahn'),weg=[];
+ for(const r of V)if(r.kind!=='fahrbahn'&&!r.o.oben)for(const e of [0,1]){if(r.ende[e])continue;const p=r.p,q=e?p.at(-1):p[0],d=unit(e?sub(q,p.at(-2)):sub(q,p[1]));
+  for(const f of F){const [ab,,,u]=lot(q,f.p),sn=Math.abs(d[0]*u[1]-d[1]*u[0]);if(ab>f.w/2+NETZ_LUFT||sn<.3)continue;let n=null;for(let i=1;i<f.p.length&&!n;i++){const k=kreuz(q,add(q,d),f.p[i-1],f.p[i]);if(k&&k[1]>=0&&k[1]<=1&&k[0]>0&&k[0]<=(f.w/2+NETZ_LUFT)/sn+.1)n=add(q,mul(d,k[0]))}
+   if(n){if(e)p.push(n);else p.unshift(n);weg.push({r,e,f,q:n})}break}}
+ const ringe=new Map(R.map(r=>[r,[[...offsetP(r.p,r.w/2),...offsetP(r.p,-r.w/2).reverse()]]]));
+ const armVon=(r,q,rueck,e)=>{const L=lang(r.p),s=e==null?lot(q,r.p)[1]:e*L,rund=L>10&&vlen(sub(r.p[0],r.p.at(-1)))<.05,vor=s>.01?pfad(r.p,0,s):[],nach=s<L-.01?pfad(r.p,s,L):[],
+   p=rueck?[...vor.slice().reverse(),...(rund?nach.slice().reverse().slice(vor.length?1:0):[])]:[...nach,...(rund?vor.slice(nach.length?1:0):[])];if(p.length<2)return {r,w:r.w,p:[q,q],l:0};return {r,w:r.w,p,l:lang(p)}};
+ const richtung=a=>{const v=sub(along(a.p,cumLen(a.p),Math.min(a.l,Math.max(4,a.w)))[0],a.p[0]);return Math.atan2(v[1],v[0])};
+ /* Ausrundung zwischen Arm a und dem nächsten Arm b gegen den Uhrzeigersinn; r wird verkleinert, bis der Bogen passt */
+ const ecke=(a,b,r0)=>{
+  for(let r=r0;r>=.25;r*=.8){const A=offsetP(a.p,a.w/2+r),B=offsetP(b.p,-(b.w/2+r)),x=schnitte(A,B)[0];if(!x)continue;
+   const c=x[2],ra=offsetP(a.p,a.w/2),rb=offsetP(b.p,-b.w/2),ta=lot(c,ra),tb=lot(c,rb);if(ta[0]<r*.8||tb[0]<r*.8||ta[0]>r*1.05||tb[0]>r*1.05)continue;
+   const w0=Math.atan2(ta[2][1]-c[1],ta[2][0]-c[0]),dw=((Math.atan2(tb[2][1]-c[1],tb[2][0]-c[0])-w0)%(2*Math.PI)+3*Math.PI)%(2*Math.PI)-Math.PI,m=Math.max(4,Math.ceil(Math.abs(dw)/(6*D2R)));
+   const fa=lot(ta[2],a.p)[1],fb=lot(tb[2],b.p)[1];
+   return [...pfad(a.p,0,fa),...Array.from({length:m+1},(_,i)=>{const w=w0+dw*i/m,l=ta[0]+(tb[0]-ta[0])*i/m;return [c[0]+l*Math.cos(w),c[1]+l*Math.sin(w)]}),...pfad(b.p,0,fb).reverse().slice(0,-1)]}
+  return null};
+ const huelle=P=>{const s=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]),kr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),h=l=>{const e=[];for(const q of l){while(e.length>1&&kr(e.at(-2),e.at(-1),q)<=0)e.pop();e.push(q)}return e.slice(0,-1)};return [...h(s),...h(s.slice().reverse())]};
+ const eigen=t=>Math.max(0,...t.map(x=>x.r.o.er==null||x.r.o.er===''?-1:+x.r.o.er).filter(v=>v>=0).concat(t.some(x=>x.r.o.er!=null&&x.r.o.er!=='')?[]:[NETZ_ER]));
+ const fbKnoten=N.filter(n=>n.kind==='fahrbahn');
+ for(const n of N){
+  const arme=n.t.flatMap(t=>t.e==null?[armVon(t.r,n.q,true),armVon(t.r,n.q,false)]:[armVon(t.r,n.q,t.e===1,t.e)]).filter(a=>a.l>.3);
+  arme.forEach(a=>a.b=richtung(a));arme.sort((x,y)=>x.b-y.b);
+  let er=eigen(n.t);
+  if(n.kind!=='fahrbahn'&&!n.t.some(t=>t.r.o.er!=null&&t.r.o.er!=='')){ // Gehweg an einer Straßenecke: gleicher Mittelpunkt wie die Ausrundung der Fahrbahn
+   const w=Math.min(...arme.map(a=>a.w)),f=fbKnoten.map(k=>[vlen(sub(k.q,n.q)),k]).filter(([d,k])=>d<Math.max(...k.t.map(t=>t.r.w))+w*2).sort((x,y)=>x[0]-y[0])[0];er=f?Math.max(.5,eigen(f[1].t)-w):NETZ_WEG}
+  const ziel=ringe.get(n.t[0].r),durch=n.t.some(t=>t.e==null);
+  const breit=arme.length===2&&!durch&&Math.abs(arme[0].w-arme[1].w)>.1&&Math.abs(((arme[1].b-arme[0].b)/D2R)-180)<30;
+  if(breit){const [s,g]=arme[0].w<arme[1].w?arme:[arme[1],arme[0]],l=Math.min(s.l*.8,Math.max(2,(g.w-s.w)*4)),c=cumLen(s.p),dg=unit(sub(g.p[1],g.p[0])),sl=offsetP(s.p,s.w/2)[0],sr=offsetP(s.p,-s.w/2)[0],vl=sub(add(g.p[0],mul([dg[1],-dg[0]],g.w/2)),sl),vr=sub(add(g.p[0],mul([-dg[1],dg[0]],g.w/2)),sr),li=[],re=[]; // vom Querschnitt der breiten auf den der schmalen Straße
+   for(let i=0;i<=10;i++){const t=i/10,k=1-t*t*(3-2*t),h=s.w/2,[q,d]=along(s.p,c,l*t);li.push(add(add(q,mul([-d[1],d[0]],h)),mul(vl,k)));re.push(add(add(q,mul([d[1],-d[0]],h)),mul(vr,k)))}
+   ziel.push([...li,...re.reverse()])}
+  else if(er>0)arme.forEach((a,i)=>{const b=arme[(i+1)%arme.length];if(a.r===b.r)return;const w=((b.b-a.b)/D2R+360)%360;if(w>5&&w<172){const e=ecke(a,b,er);if(e)ziel.push(e)}});
+  if(!durch&&arme.length>1){ // stumpf aufeinandertreffende Enden: Außenseite runden, Fuge schließen
+   const h=Math.min(...arme.map(a=>a.w))/2;ziel.push(Array.from({length:36},(_,i)=>add(n.q,[h*Math.cos(i*10*D2R),h*Math.sin(i*10*D2R)])));
+   ziel.push(huelle(arme.flatMap(a=>{const d=unit(sub(a.p[1],a.p[0]));return [0,Math.min(.5,a.l)].flatMap(s=>[1,-1].map(v=>add(add(a.p[0],mul(d,s)),mul([-d[1],d[0]],v*a.w/2))))})))}
+  // Mittellinien: durchlaufende (sonst breiteste) Straße behält ihre Linie, die anderen enden vor ihr
+  const lauf=n.t.filter(t=>t.e==null).sort((x,y)=>y.r.w-x.r.w||x.r.i-y.r.i)[0];
+  if(lauf||arme.length>2)for(const t of n.t){if(t===lauf)continue;const s=t.e==null?lot(n.q,t.r.p)[1]:t.e*lang(t.r.p);
+   const and=lauf?[lauf]:n.t.filter(x=>x!==t),d0=armVon(t.r,n.q,t.e===1,t.e),u=unit(sub(d0.p[1],d0.p[0]));let m=0;
+   for(const x of and){const [,,,v]=lot(n.q,x.r.p);m=Math.max(m,x.r.w/2/Math.max(.35,Math.abs(u[0]*v[1]-u[1]*v[0])))}t.r.schnitt.push([s-m-.5,s+m+.5])}
+ }
+ // Weg mündet in die Fahrbahn: kleine Aufweitung am Rand
+ for(const {r,e,f,q} of weg){const a=armVon(r,q,e===1),z=[armVon(f,q,true),armVon(f,q,false)].filter(x=>x.l>.3);a.b=richtung(a);z.forEach(x=>x.b=richtung(x));
+  for(const x of z){const w=((x.b-a.b)/D2R+360)%360,k=r.o.er==null||r.o.er===''?NETZ_RAND:+r.o.er;if(!(k>0))continue;const c=w<172&&w>5?ecke(a,x,k):w>188&&w<355?ecke(x,a,k):null;if(c)ringe.get(r).push(c)}}
+ // Zusammenhängende Straßen bilden eine Fläche
+ const chef=new Map(R.map(r=>[r,r])),wurzel=r=>{while(chef.get(r)!==r)r=chef.get(r);return r};
+ for(const n of N)for(const t of n.t)chef.set(wurzel(t.r),wurzel(n.t[0].r));
+ const G=new Map();for(const r of R){const w=wurzel(r);if(!G.has(w))G.set(w,[]);G.get(w).push(r)}
+ const gerichtet=p=>{let s=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];s+=a[0]*b[1]-b[0]*a[1]}return s<0?p.slice().reverse():p};
+ // Streifen, die überwiegend auf einer Fahrbahn liegen (Parkstreifen, Radfahrstreifen), bleiben über ihr sichtbar
+ const auf=r=>r.kind!=='fahrbahn'&&(r.o.oben||R.some(f=>{if(f.kind!=='fahrbahn'||f.w<=r.w)return false;const L=lang(r.roh),c=cumLen(r.roh);let n=0;for(let i=0;i<=20;i++)if(lot(along(r.roh,c,L*i/20)[0],f.roh)[0]<f.w/2)n++;return n>12}));
+ return [...G.values()].map(g=>({rang:g[0].kind==='fahrbahn'?1:g.some(auf)?2:0,nr:Math.min(...g.map(r=>r.i)),kind:g[0].kind,ids:g.map(r=>r.o.id),ringe:g.flatMap(r=>ringe.get(r)).map(p=>gerichtet(p).map(ll)),
+  mitte:g.flatMap(r=>{if(r.kind!=='fahrbahn'||!r.o.mid)return [];const L=lang(r.p);let st=[[0,L]];for(const [a,b] of r.schnitt)st=st.flatMap(([x,y])=>[[x,Math.min(y,a)],[Math.max(x,b),y]].filter(([u,v])=>v-u>.5));return st.map(([a,b])=>pfad(r.p,a,b).map(ll))})})).sort((a,b)=>a.rang-b.rang||a.nr-b.nr);
+}
+/* Netz auf eine Zeichenfläche: erst die Ränder, darauf die Flächen, so bleibt nur der äußere Rand stehen */
+function printNetz(ctx,objs,toPx,rand,linie){
+ for(const n of strassenNetz(objs)){const st=ROADST[n.kind]||ROADST.fahrbahn,zug=(l,zu)=>{ctx.beginPath();for(const r of l){r.forEach((q,i)=>{const [x,y]=toPx(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});if(zu)ctx.closePath()}};
+  zug(n.ringe,true);ctx.lineJoin='round';ctx.strokeStyle=st.edge;ctx.lineWidth=rand*2;ctx.stroke();ctx.fillStyle=st.fill;ctx.fill('nonzero');ctx.lineJoin='miter';
+  if(linie&&n.mitte.length){zug(n.mitte);ctx.lineCap='butt';ctx.strokeStyle='#fff';ctx.lineWidth=linie.w;ctx.setLineDash(linie.dash);ctx.stroke();ctx.setLineDash([])}}
+}
 /* ---------- Fachdaten ---------- */
 // Mindestbreiten: RSA 21 Teil B 2.2.2 / 2.4.2, Teil C 2.2.2
 const MIN={
@@ -872,8 +984,9 @@ map.attributionControl.setPrefix('Leaflet');
 L.control.scale({imperial:false,maxWidth:160}).addTo(map);
 map.createPane('bgPane').style.zIndex=250;
 map.createPane('cadPane').style.zIndex=260;
+map.createPane('netzPane').style.zIndex=390;map.getPane('netzPane').style.pointerEvents='none';
 map.createPane('lblPane').style.zIndex=640;map.getPane('lblPane').style.pointerEvents='none';
-const objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map),lblLayer=L.layerGroup().addTo(map);
+const netzLayer=L.layerGroup().addTo(map),objLayer=L.layerGroup().addTo(map),hdlLayer=L.layerGroup().addTo(map),draftLayer=L.layerGroup().addTo(map),frameLayer=L.layerGroup().addTo(map),lblLayer=L.layerGroup().addTo(map);
 let baseLayer=null,curBase=null,pendingGl=null,baseTok=0,tileOK=0,tileErr=0,bannerShown=false,vecP=null,vecFail=false;
 function hasGL(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}
 function loadVec(){
@@ -1400,7 +1513,7 @@ const groups=new Map();
 function drawObj(o){
  const sel=selIds.has(o.id),solo=sel&&selIds.size===1,g=L.featureGroup(),SC='#0a6fd6';
  switch(o.type){
-  case 'road':{const st=ROADST[o.kind]||ROADST.fahrbahn;const rb=ribbon(o.pts,+o.w||3);if(rb.length)L.polygon(rb,PO({color:sel?SC:st.edge,weight:sel?2.5:1.2,fillColor:st.fill,fillOpacity:1})).addTo(g);if(o.kind==='fahrbahn'&&o.mid)L.polyline(o.pts,PO({color:'#fff',weight:2,dashArray:'10 12',interactive:false})).addTo(g);break}
+  case 'road':{const rb=ribbon(o.pts,+o.w||3);if(rb.length)L.polygon(rb,PO({color:SC,weight:sel?2.5:0,opacity:sel?1:0,fillColor:SC,fillOpacity:sel?.08:0})).addTo(g);break} // sichtbar ist das gemeinsame Netz, hier nur Klickfläche und Auswahlrahmen
   case 'area':{const st=AREAST[o.kind]||AREAST.arbeit;L.polygon(o.pts,PO({color:sel?SC:st.c,weight:sel?3:1.6,fillColor:st.f,fillOpacity:st.o,dashArray:st.d||null})).addTo(g);break}
   case 'baken':{const s=stations(o.pts,o.max);L.polyline(o.pts,PO({color:sel?SC:RED,weight:sel?3:1.3,dashArray:'3 5',opacity:.85})).addTo(g);s.pos.forEach((q,i)=>{if(isKegel(o))L.circleMarker(q,PO({radius:3.6,color:'#8a0d14',weight:1.5,fillColor:'#ff6a1a',fillOpacity:1})).addTo(g);else{L.circleMarker(q,PO({radius:o.kind==='605-40'?5:4.4,color:RED,weight:2.6,fillColor:'#fff',fillOpacity:1})).addTo(g);if(lampOn(o,i,s.pos.length))L.circleMarker(q,{radius:1.9,stroke:false,fillColor:'#f7b500',fillOpacity:1,interactive:false}).addTo(g)}});break}
   case 'schranke':{const gi=o.kind==='gitter';L.polyline(o.pts,PO({color:sel?SC:RED,weight:gi?5:7,lineCap:'butt'})).addTo(g);L.polyline(o.pts,{color:'#fff',weight:gi?5:7,dashArray:gi?'5 5':'8 8',lineCap:'butt',interactive:false}).addTo(g);if(gi)L.polyline(o.pts,{color:'#111',weight:1,interactive:false}).addTo(g);const inf=schrInfo(o);lampPos(o,inf.nl).forEach(q=>L.circleMarker(q,{radius:3,color:'#111',weight:.8,fillColor:o.lamps==='rot'?'#ff2a2a':'#ffc400',fillOpacity:1,interactive:false}).addTo(g));break}
@@ -1416,8 +1529,18 @@ function drawObj(o){
 }
 function signIcon(o,sel){const c=composite(o);const w=+PR.ui.sym||34,h=w*c.h/100,ax=w/2,ay=h*c.base/c.h;return L.divIcon({className:'vzi'+(sel?' sel':''),iconSize:[w,h],iconAnchor:[ax,ay],html:`<div class="vzr" style="width:${w}px;height:${h}px;transform-origin:${ax}px ${ay}px;transform:rotate(${(+o.rot||0).toFixed(1)}deg)"><img src="${c.url}" alt="" width="${w}" height="${h}"></div>`})}
 const FOLGE=['road','area','route','mark','dim','schranke','baken','lsa','sign','text'];
-function renderObjects(){objLayer.clearLayers();groups.clear();for(const t of FOLGE)for(const o of PR.objects)if(o.type===t&&sichtbar(o)){const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}renderLabels()}
-function redrawObj(o){const old=groups.get(o.id);if(old)objLayer.removeLayer(old);if(!sichtbar(o))return;const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}
+// Leaflet rundet auf ganze Pixel, dadurch wirken Bögen eckig
+const genau={_projectLatlngs(l,erg,bd){if(l[0] instanceof L.LatLng){const o=this._map.getPixelOrigin();erg.push(l.map(q=>{const p=this._map.project(q).subtract(o);bd.extend(p);return p}))}else l.forEach(x=>this._projectLatlngs(x,erg,bd))}};
+const NetzFlaeche=L.Polygon.extend(genau),NetzLinie=L.Polyline.extend(genau);
+function renderNetz(){
+ netzLayer.clearLayers();const l=[];
+ for(const n of strassenNetz(PR.objects.filter(sichtbar))){const st=ROADST[n.kind]||ROADST.fahrbahn,p={pane:'netzPane',interactive:false,smoothFactor:0,noClip:true},R=n.ringe.map(r=>[r]);
+  new NetzFlaeche(R,{...p,color:st.edge,weight:2.4,fill:false}).addTo(netzLayer);new NetzFlaeche(R,{...p,stroke:false,fillColor:st.fill,fillOpacity:1,fillRule:'nonzero'}).addTo(netzLayer);
+  if(n.mitte.length)new NetzLinie(n.mitte,{...p,color:'#fff',weight:2,dashArray:'10 12'}).addTo(netzLayer);l.push(...n.ids)}
+ return l}
+let netzRaf=0;const netzNeu=()=>{cancelAnimationFrame(netzRaf);netzRaf=requestAnimationFrame(renderNetz)};
+function renderObjects(){objLayer.clearLayers();groups.clear();cancelAnimationFrame(netzRaf);const netz=renderNetz(),nr=o=>netz.indexOf(o.id);for(const t of FOLGE)for(const o of t==='road'?PR.objects.filter(o=>o.type==='road').sort((a,b)=>nr(a)-nr(b)):PR.objects)if(o.type===t&&sichtbar(o)){const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}renderLabels()}
+function redrawObj(o){if(o.type==='road')netzNeu();const old=groups.get(o.id);if(old)objLayer.removeLayer(old);if(!sichtbar(o))return;const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}
 
 /* ---------- Beschriftungen ohne Überdeckung ---------- */
 /* Verteilt die Beschriftungen von Zeichen und Maßen so, dass sie weder Zeichen noch einander überdecken.
@@ -1527,7 +1650,7 @@ const TOOLS=[
  {id:'text',l:'Text',i:'<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">T</text>'},
  {id:'measure',l:'Messen',i:'<path d="M3 16l13-13 5 5-13 13z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2" stroke="currentColor" stroke-width="1.5"/>'}
 ];
-const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},kreis:{min:3},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Umleitung in Fahrtrichtung klicken: auf der Zufahrt vor dem ersten Abbiegen beginnen, an jeder Kreuzung mit Richtungswechsel klicken. Doppelklick/Enter beendet und setzt die Zeichen.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
+const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. An anderen Straßen rastet sie ein und wird verbunden. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},kreis:{min:3},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Umleitung in Fahrtrichtung klicken: auf der Zufahrt vor dem ersten Abbiegen beginnen, an jeder Kreuzung mit Richtungswechsel klicken. Doppelklick/Enter beendet und setzt die Zeichen.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
 function setTool(t){
  tool=typeof t==='string'?{id:t}:t;draft=[];draftLayer.clearLayers();if(tool.id!=='select'&&selIds.size)select(null);
  const d=TDEF[tool.id]||{};
@@ -1545,6 +1668,7 @@ function snapLL(e){
  const test=q=>{const p=map.latLngToContainerPoint(q);const d=p.distanceTo(cp);if(d<bd){bd=d;best=q}};
  for(const o of PR.objects){if(o.pts)o.pts.forEach(test);if(o.ll)test(o.ll)}
  for(const q of draft)test(q);
+ if(!best&&tool.id==='road'){for(const o of PR.objects)if(o.type==='road'&&!o.solo&&sichtbar(o))for(let i=1;i<o.pts.length;i++){const a=map.latLngToContainerPoint(o.pts[i-1]),b=map.latLngToContainerPoint(o.pts[i]),q=L.LineUtil.closestPointOnSegment(cp,a,b),d=q.distanceTo(cp);if(d<bd){bd=d;const v=xy(o.pts[i],o.pts[i-1]),z=xy([e.latlng.lat,e.latlng.lng],o.pts[i-1]);best=toLL(mul(v,Math.max(0,Math.min(1,(z[0]*v[0]+z[1]*v[1])/(v[0]**2+v[1]**2||1)))),o.pts[i-1])}}}
  return best?[best[0],best[1]]:[e.latlng.lat,e.latlng.lng];
 }
 function drawDraft(cur){
@@ -1653,7 +1777,7 @@ function renderProps(){
    body+=meta(esc(signName(o))+(composite(o).ersatz?'<br><b style="color:var(--wa)">Ersatzdarstellung – amtliche BASt-Abbildung noch nicht geladen</b>':''));break}
   case 'lsa':title='Lichtzeichenanlage';body+=rotRow(o)+`<label>Bezeichnung<input type="text" data-k="label" value="${esc(o.label||'')}" placeholder="z. B. Signalgeber A"></label>`+meta('Transportable LZA nach RSA 21; Signalzeitenplan und Haltlinien (Z 294) gehören zum Antrag.');break;
   case 'text':title='Text';body+=`<label>Text<input type="text" data-k="text" value="${esc(o.text||'')}"></label><label>Schriftgröße im Plan (mm)<input type="number" min="1.5" max="12" step="0.5" data-k="size" value="${o.size||3}"></label>`;break;
-  case 'road':{title='Straßenskizze';body+=`<label>Art<select data-k="kind">${opt(Object.entries(ROADST).map(([k,v])=>[k,v.n]),o.kind)}</select></label><label>Breite (m)<input type="number" step="0.05" min="0.5" data-k="w" value="${o.w}"></label>`+(o.kind==='fahrbahn'?`<label class="ck"><input type="checkbox" data-k="mid" ${o.mid?'checked':''}> Mittellinie zeigen</label>`:'')+meta('Länge '+nf(plen(o.pts),1)+' m');break}
+  case 'road':{title='Straßenskizze';body+=`<label>Art<select data-k="kind">${opt(Object.entries(ROADST).map(([k,v])=>[k,v.n]),o.kind)}</select></label><label>Breite (m)<input type="number" step="0.05" min="0.5" data-k="w" value="${o.w}"></label>`+(o.kind==='fahrbahn'?`<label class="ck"><input type="checkbox" data-k="mid" ${o.mid?'checked':''}> Mittellinie zeigen</label>`:`<label class="ck"><input type="checkbox" data-k="oben" ${o.oben?'checked':''}> Über die Fahrbahn führen</label>`)+`<label>Eckausrundung an Einmündungen (m)<input type="number" step="0.5" min="0" max="30" data-k="er" value="${o.er??''}" placeholder="automatisch"></label><label class="ck"><input type="checkbox" data-k="solo" ${o.solo?'checked':''}> Nicht verbinden (Brücke, Unterführung)</label>`+meta('Länge '+nf(plen(o.pts),1)+' m');break}
   case 'area':title=(AREAST[o.kind]||{}).n||'Fläche';body+=`<label>Art<select data-k="kind">${opt(Object.entries(AREAST).map(([k,v])=>[k,v.n]),o.kind)}</select></label><label>Bezeichnung<input type="text" data-k="label" value="${esc(o.label||'')}"></label>`+meta('Fläche '+nf(areaM2(o.pts),1)+' m²');break;
   case 'baken':{const s=stations(o.pts,o.max);const T=TEIL();const lim=isKegel(o)?LIM[T].kegel:LIM[T].bake;title='Z '+esc(o.kind);
    body+=`<label>Art<select data-k="kind">${opt(Object.entries(BAKNAMES).map(([k,l])=>[k,k+' '+l]),o.kind)}</select></label><label>Max. Längsabstand (m) – Regel Teil ${T}: ${lim} m<input type="number" step="0.5" min="0.5" data-k="max" value="${o.max}"></label><label>Warnleuchten (gelbes Dauerlicht)<select data-k="lamps">${opt([['jede','an jeder Leitbake'],['enden','nur erste und letzte (Teil der Querabsperrung)'],['zweite','an jeder zweiten'],['keine','keine']],o.lamps)}</select></label>`+meta(`Länge ${nf(s.L,1)} m · <b>${s.pos.length} Stück</b> · tatsächlicher Abstand ${nf(s.sp,2)} m`);break}
@@ -1667,7 +1791,7 @@ function renderProps(){
  body+=`<div class="btns"><button class="btn" id="pp-dup">Duplizieren</button>${o.grp?'<button class="btn" id="pp-grp">Ganze Gruppe</button>':''}<button class="btn r" id="pp-del">Löschen</button></div>`;
  box.innerHTML=`<h3><span>${title}</span><button id="pp-x" aria-label="Schließen">×</button></h3><div class="pp">${body}</div>`;
  box.hidden=false;
- box.querySelectorAll('[data-k]').forEach(el=>{el.addEventListener('change',()=>{snap();const k=el.dataset.k;let v=el.type==='checkbox'?el.checked:el.value;if(['w','max','elem','size','rot','h'].includes(k))v=parseFloat(String(v).replace(',','.'))||0;if(k==='nl')v=el.value===''?'auto':Math.max(0,parseInt(el.value)||0);o[k]=v;if(k==='code'){o.v=defV(v);if(v==='ZZ'&&!o.text)o.text='Mo–Fr 7–17 h'}if(o.type==='schranke'){if(o.kind==='gitter')o.h=100;if(+o.h===500&&o.elem<1.6)o.elem=1.6}refresh()})});
+ box.querySelectorAll('[data-k]').forEach(el=>{el.addEventListener('change',()=>{snap();const k=el.dataset.k;let v=el.type==='checkbox'?el.checked:el.value;if(['w','max','elem','size','rot','h'].includes(k))v=parseFloat(String(v).replace(',','.'))||0;if(k==='er')v=v===''?null:Math.max(0,Math.min(30,parseFloat(String(v).replace(',','.'))||0));if(k==='nl')v=el.value===''?'auto':Math.max(0,parseInt(el.value)||0);o[k]=v;if(k==='code'){o.v=defV(v);if(v==='ZZ'&&!o.text)o.text='Mo–Fr 7–17 h'}if(o.type==='schranke'){if(o.kind==='gitter')o.h=100;if(+o.h===500&&o.elem<1.6)o.elem=1.6}refresh()})});
  const r=$('#pp-rot');if(r){let taken=false;const setR=v=>{o.rot=((Math.round(v)%360)+360)%360;$('#pp-rotn').value=o.rot;r.value=o.rot;redrawObj(o);placeRotHandle(o)};r.addEventListener('input',()=>{if(!taken){snap();taken=true}setR(+r.value)});r.addEventListener('change',()=>{taken=false;refresh()});$('#pp-rotn').addEventListener('change',e=>{snap();setR(+e.target.value||0);refresh()});$('#pp-rl').onclick=()=>{snap();setR((o.rot||0)-15);refresh()};$('#pp-rr').onclick=()=>{snap();setR((o.rot||0)+15);refresh()}}
  box.querySelectorAll('[data-zzdel]').forEach(b=>b.onclick=()=>{snap();o.zz.splice(+b.dataset.zzdel,1);refresh()});
  const za=$('#zz-addb');if(za)za.onclick=async()=>{const c=$('#zz-add').value;let z={code:c,v:''};if(c==='ZZ'){const t=await modal('<h2>Zusatzzeichen</h2><div class="frm"><label>Text (max. 2 Zeilen)<input type="text" data-ret value="Mo–Fr 7–17 h"></label></div>',[['Übernehmen','__input','y'],['Abbrechen',null,'']]);if(!t)return;z.text=t}snap();o.zz=o.zz||[];o.zz.push(z);refresh()};
@@ -2348,7 +2472,7 @@ async function pdfUmleitung(doc,T,wrap,sh=planSheets().find(s=>s.art==='umleitun
  const cv=document.createElement('canvas');cv.width=Wp;cv.height=Hp;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);
  const P=q=>map.project(L.latLng(q[0],q[1]),22),a=P(f.nw),e=P(f.se),toPx=q=>{const p=P(q);return [(p.x-a.x)*Wp/(e.x-a.x),(p.y-a.y)*Hp/(e.y-a.y)]};
  const note=await drawBackground(ctx,Wp,Hp,f,k);
- for(const o of PR.objects)if(o.type==='road'){const rb=ribbon(o.pts,+o.w||3);if(!rb.length)continue;ctx.beginPath();rb.forEach((q,i)=>{const [x,y]=toPx(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();const st=ROADST[o.kind]||ROADST.fahrbahn;ctx.fillStyle=st.fill;ctx.fill();ctx.strokeStyle=st.edge;ctx.lineWidth=.15*k;ctx.stroke()}
+ printNetz(ctx,PR.objects,toPx,.08*k);
  const sperr=PR.objects.filter(o=>o.type==='area'&&(o.kind==='sperr'||o.kind==='arbeit'));
  for(const o of sperr){ctx.beginPath();o.pts.forEach((q,i)=>{const [x,y]=toPx(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.closePath();ctx.fillStyle=ctx.strokeStyle=RED;ctx.lineWidth=1.2*k;ctx.stroke();ctx.fill()}
  routes.forEach(o=>printRoute(ctx,o,toPx,k));
@@ -2791,7 +2915,7 @@ async function drawObjectsCanvas(ctx,toPx,pxm,k,{rand=null,inDetail=null,uml=fal
  const path=(pts,close)=>{ctx.beginPath();pts.forEach((q,i)=>{const [x,y]=toPx(q);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});if(close)ctx.closePath()};
  const hatch=(col,bg)=>{const c=document.createElement('canvas');const s=Math.max(8,Math.round(mm(1.6)));c.width=c.height=s;const x=c.getContext('2d');if(bg){x.fillStyle=bg;x.fillRect(0,0,s,s)}x.strokeStyle=col;x.lineWidth=Math.max(1,mm(.18));x.beginPath();x.moveTo(-1,s+1);x.lineTo(s+1,-1);x.stroke();return ctx.createPattern(c,'repeat')};
  const objs=PR.objects.filter(sichtbar);const by=t=>objs.filter(o=>o.type===t);
- for(const o of by('road')){const st=ROADST[o.kind]||ROADST.fahrbahn;const rb=ribbon(o.pts,+o.w||3);if(!rb.length)continue;path(rb,true);ctx.fillStyle=st.fill;ctx.fill();ctx.strokeStyle=st.edge;ctx.lineWidth=mm(.25);ctx.stroke();if(o.kind==='fahrbahn'&&o.mid){path(o.pts);ctx.strokeStyle='#fff';ctx.lineWidth=sz(.12,.35);ctx.setLineDash([sz(3,2),sz(6,3)]);ctx.stroke();ctx.setLineDash([])}}
+ printNetz(ctx,by('road'),toPx,mm(.13),{w:sz(.12,.35),dash:[sz(3,2),sz(6,3)]});
  for(const o of by('area')){path(o.pts,true);const kd=o.kind;if(kd==='arbeit'){ctx.fillStyle='rgba(247,181,0,.45)';ctx.fill();ctx.fillStyle=hatch('#141414');ctx.fill();ctx.strokeStyle='#141414'}else if(kd==='notweg'){ctx.fillStyle='rgba(86,194,123,.35)';ctx.fill();ctx.strokeStyle='#1b7a3c';ctx.setLineDash([mm(1.5),mm(1)])}else if(kd==='sperr'){ctx.fillStyle=hatch(RED,'rgba(193,18,28,.08)');ctx.fill();ctx.strokeStyle=RED;ctx.setLineDash([mm(2),mm(1.2)])}else{ctx.fillStyle='rgba(155,155,155,.35)';ctx.fill();ctx.fillStyle=hatch('#555');ctx.fill();ctx.strokeStyle='#555'}ctx.lineWidth=mm(.3);ctx.stroke();ctx.setLineDash([])}
  for(const o of by('route'))printRoute(ctx,o,toPx,k);
  for(const o of by('mark')){path(o.pts);ctx.strokeStyle='#efb000';ctx.lineCap='butt';ctx.lineWidth=o.style==='halt'?sz(.5,1.2):sz(.15,.6);if(o.style==='leit')ctx.setLineDash([sz(3,2.5),sz(6,3.5)]);ctx.stroke();ctx.setLineDash([])}
@@ -3102,7 +3226,7 @@ $('#x-center').onclick=()=>{const c=map.getCenter();snap();PR.print.c=[c.lat,c.l
 $('#x-fit').onclick=()=>{snap();PR.print.c=null;rahmenAn();const f=planSheets().map(frameOf);map.fitBounds(L.latLngBounds(f.flatMap(x=>[x.nw,x.se])).pad(.05))};
 $('#x-pdf').onclick=()=>exportPDF();
 $('#b-help').onclick=()=>modal(`<h2>Hilfe</h2>
-<h3>So geht's</h3><ul><li><b>Assistent:</b> Arbeitsstelle beschreiben, „Auf Karte aufziehen“ wählen und in Fahrtrichtung am Fahrbahnrand (bzw. Bordstein) entlang klicken. Bei Kreisverkehren nennt die Karte jeden Schritt: Mitte, Radien, Zufahrten.</li><li><b>Zeichnen:</b> Werkzeug links auf der Karte wählen. Doppelklick oder Enter beendet eine Linie, Esc bricht ab. Der Fuß eines Zeichens zeigt zum ankommenden Verkehr (Umklappregel).</li><li><b>Auswählen:</b> Umschalt + Klick nimmt Objekte dazu, Umschalt + Ziehen markiert mit einem Rahmen, Alt + Klick wählt die ganze Gruppe.</li><li><b>Ausgabe:</b> Passt nicht alles auf den Detailplan, kommt automatisch ein Übersichtsplan dazu.</li><li><b>Speichern:</b> Projekte bleiben in diesem Browser. „Als Projektdatei speichern“ legt eine Datei zum Weitergeben oder Sichern an.</li></ul>
+<h3>So geht's</h3><ul><li><b>Assistent:</b> Arbeitsstelle beschreiben, „Auf Karte aufziehen“ wählen und in Fahrtrichtung am Fahrbahnrand (bzw. Bordstein) entlang klicken. Bei Kreisverkehren nennt die Karte jeden Schritt: Mitte, Radien, Zufahrten.</li><li><b>Zeichnen:</b> Werkzeug links auf der Karte wählen. Doppelklick oder Enter beendet eine Linie, Esc bricht ab. Straßen und Wege verbinden sich, wo sie aufeinandertreffen; Eckausrundung und Brücken stellst du in den Eigenschaften ein. Der Fuß eines Zeichens zeigt zum ankommenden Verkehr (Umklappregel).</li><li><b>Auswählen:</b> Umschalt + Klick nimmt Objekte dazu, Umschalt + Ziehen markiert mit einem Rahmen, Alt + Klick wählt die ganze Gruppe.</li><li><b>Ausgabe:</b> Passt nicht alles auf den Detailplan, kommt automatisch ein Übersichtsplan dazu.</li><li><b>Speichern:</b> Projekte bleiben in diesem Browser. „Als Projektdatei speichern“ legt eine Datei zum Weitergeben oder Sichern an.</li></ul>
 <h3>Tasten</h3><table><tbody>${[['V S A B K Q U M T','Werkzeuge: Auswählen, Straße, Arbeitsbereich, Leitbaken, Leitkegel, Schranke, Umleitung, Bemaßen, Text'],['R / Umschalt + R','Zeichen um 15° drehen'],['Pfeiltasten','0,1 m verschieben, mit Umschalt 1 m'],['Strg + C / X / V','Kopieren, Ausschneiden, Einfügen (auch in ein anderes Projekt)'],['Strg + D, Strg + A','Duplizieren, alles auswählen'],['Strg + Z / Y','Rückgängig, Wiederholen'],['Strg + S','Projektdatei speichern'],['Entf','Löschen']].map(([a,b])=>`<tr><td style="white-space:nowrap"><b>${a}</b></td><td>${b}</td></tr>`).join('')}</tbody></table>
 <h3>Wichtige Hinweise</h3><p>Planungshilfe ohne Gewähr. Maßgeblich sind StVO, VwV-StVO und die RSA 21 im Original (FGSV-Verlag) sowie Landeserlasse. Regelpläne sind Standardfälle und an die Örtlichkeit anzupassen; die Anordnung trifft die Straßenverkehrsbehörde. Die verantwortliche Person braucht Fachkenntnisse nach MVAS. Arbeitsschutz (ASR A5.2) ist nicht Gegenstand der RSA. Verkehrszeichen: amtliche Abbildungen der BASt (Verkehrszeichenkatalog 2017); sie unterliegen keinem Urheberrechtsschutz. Zeichen mit gestricheltem Rahmen in der Bibliothek sind vorläufige Ersatzdarstellungen, bis die BASt-Abbildung geladen ist. Plansymbole für Leitbaken, Absperrschranken usw. sind schematisch.</p>
 <h3>Quellen</h3><ul>

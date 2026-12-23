@@ -20,7 +20,7 @@ const groups=new Map();
 function drawObj(o){
  const sel=selIds.has(o.id),solo=sel&&selIds.size===1,g=L.featureGroup(),SC='#0a6fd6';
  switch(o.type){
-  case 'road':{const st=ROADST[o.kind]||ROADST.fahrbahn;const rb=ribbon(o.pts,+o.w||3);if(rb.length)L.polygon(rb,PO({color:sel?SC:st.edge,weight:sel?2.5:1.2,fillColor:st.fill,fillOpacity:1})).addTo(g);if(o.kind==='fahrbahn'&&o.mid)L.polyline(o.pts,PO({color:'#fff',weight:2,dashArray:'10 12',interactive:false})).addTo(g);break}
+  case 'road':{const rb=ribbon(o.pts,+o.w||3);if(rb.length)L.polygon(rb,PO({color:SC,weight:sel?2.5:0,opacity:sel?1:0,fillColor:SC,fillOpacity:sel?.08:0})).addTo(g);break} // sichtbar ist das gemeinsame Netz, hier nur Klickfläche und Auswahlrahmen
   case 'area':{const st=AREAST[o.kind]||AREAST.arbeit;L.polygon(o.pts,PO({color:sel?SC:st.c,weight:sel?3:1.6,fillColor:st.f,fillOpacity:st.o,dashArray:st.d||null})).addTo(g);break}
   case 'baken':{const s=stations(o.pts,o.max);L.polyline(o.pts,PO({color:sel?SC:RED,weight:sel?3:1.3,dashArray:'3 5',opacity:.85})).addTo(g);s.pos.forEach((q,i)=>{if(isKegel(o))L.circleMarker(q,PO({radius:3.6,color:'#8a0d14',weight:1.5,fillColor:'#ff6a1a',fillOpacity:1})).addTo(g);else{L.circleMarker(q,PO({radius:o.kind==='605-40'?5:4.4,color:RED,weight:2.6,fillColor:'#fff',fillOpacity:1})).addTo(g);if(lampOn(o,i,s.pos.length))L.circleMarker(q,{radius:1.9,stroke:false,fillColor:'#f7b500',fillOpacity:1,interactive:false}).addTo(g)}});break}
   case 'schranke':{const gi=o.kind==='gitter';L.polyline(o.pts,PO({color:sel?SC:RED,weight:gi?5:7,lineCap:'butt'})).addTo(g);L.polyline(o.pts,{color:'#fff',weight:gi?5:7,dashArray:gi?'5 5':'8 8',lineCap:'butt',interactive:false}).addTo(g);if(gi)L.polyline(o.pts,{color:'#111',weight:1,interactive:false}).addTo(g);const inf=schrInfo(o);lampPos(o,inf.nl).forEach(q=>L.circleMarker(q,{radius:3,color:'#111',weight:.8,fillColor:o.lamps==='rot'?'#ff2a2a':'#ffc400',fillOpacity:1,interactive:false}).addTo(g));break}
@@ -36,8 +36,18 @@ function drawObj(o){
 }
 function signIcon(o,sel){const c=composite(o);const w=+PR.ui.sym||34,h=w*c.h/100,ax=w/2,ay=h*c.base/c.h;return L.divIcon({className:'vzi'+(sel?' sel':''),iconSize:[w,h],iconAnchor:[ax,ay],html:`<div class="vzr" style="width:${w}px;height:${h}px;transform-origin:${ax}px ${ay}px;transform:rotate(${(+o.rot||0).toFixed(1)}deg)"><img src="${c.url}" alt="" width="${w}" height="${h}"></div>`})}
 const FOLGE=['road','area','route','mark','dim','schranke','baken','lsa','sign','text'];
-function renderObjects(){objLayer.clearLayers();groups.clear();for(const t of FOLGE)for(const o of PR.objects)if(o.type===t&&sichtbar(o)){const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}renderLabels()}
-function redrawObj(o){const old=groups.get(o.id);if(old)objLayer.removeLayer(old);if(!sichtbar(o))return;const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}
+// Leaflet rundet auf ganze Pixel, dadurch wirken Bögen eckig
+const genau={_projectLatlngs(l,erg,bd){if(l[0] instanceof L.LatLng){const o=this._map.getPixelOrigin();erg.push(l.map(q=>{const p=this._map.project(q).subtract(o);bd.extend(p);return p}))}else l.forEach(x=>this._projectLatlngs(x,erg,bd))}};
+const NetzFlaeche=L.Polygon.extend(genau),NetzLinie=L.Polyline.extend(genau);
+function renderNetz(){
+ netzLayer.clearLayers();const l=[];
+ for(const n of strassenNetz(PR.objects.filter(sichtbar))){const st=ROADST[n.kind]||ROADST.fahrbahn,p={pane:'netzPane',interactive:false,smoothFactor:0,noClip:true},R=n.ringe.map(r=>[r]);
+  new NetzFlaeche(R,{...p,color:st.edge,weight:2.4,fill:false}).addTo(netzLayer);new NetzFlaeche(R,{...p,stroke:false,fillColor:st.fill,fillOpacity:1,fillRule:'nonzero'}).addTo(netzLayer);
+  if(n.mitte.length)new NetzLinie(n.mitte,{...p,color:'#fff',weight:2,dashArray:'10 12'}).addTo(netzLayer);l.push(...n.ids)}
+ return l}
+let netzRaf=0;const netzNeu=()=>{cancelAnimationFrame(netzRaf);netzRaf=requestAnimationFrame(renderNetz)};
+function renderObjects(){objLayer.clearLayers();groups.clear();cancelAnimationFrame(netzRaf);const netz=renderNetz(),nr=o=>netz.indexOf(o.id);for(const t of FOLGE)for(const o of t==='road'?PR.objects.filter(o=>o.type==='road').sort((a,b)=>nr(a)-nr(b)):PR.objects)if(o.type===t&&sichtbar(o)){const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}renderLabels()}
+function redrawObj(o){if(o.type==='road')netzNeu();const old=groups.get(o.id);if(old)objLayer.removeLayer(old);if(!sichtbar(o))return;const g=drawObj(o);groups.set(o.id,g);objLayer.addLayer(g)}
 
 /* ---------- Beschriftungen ohne Überdeckung ---------- */
 /* Verteilt die Beschriftungen von Zeichen und Maßen so, dass sie weder Zeichen noch einander überdecken.
