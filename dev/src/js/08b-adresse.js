@@ -13,11 +13,12 @@ function geoKoord(s){ // „53.5503, 10.0007“, „53,5503 10,0007“ oder UTM 
  if(m){const z=m[1]||(m[2].length===8?m[2].slice(0,2):''),c=map.getCenter(),id=z?'utm'+z:crsErkennen(+m[2],+m[3],[c.lat,c.lng]);if(id)return crsLL(id,+m[2],+m[3])}
  return null;
 }
-function geoText(r){ // Hauptzeile und Ortszeile aus den Adressteilen
+function geoText(r,q=''){ // Hauptzeile und Ortszeile aus den Adressteilen; Firmen und Läden an der gesuchten Adresse erscheinen nur als Adresse
  const a=r.address||{},str=a.road||a.pedestrian||a.footway||a.path||a.cycleway||a.square||'',teile=String(r.display_name||'').split(', ');
  const ort=[a.postcode,a.city||a.town||a.village||a.municipality||a.county].filter(Boolean).join(' '),teil=a.suburb||a.city_district||a.quarter||'';
  let h=str?str+(a.house_number?' '+a.house_number:''):r.name||teile[0]||'Treffer';
- if(r.name&&str&&r.name!==str)h=r.name+', '+h;
+ const adr=a.house_number&&q.toLowerCase().includes(str.toLowerCase().slice(0,5));
+ if(r.name&&str&&r.name!==str&&!adr)h=r.name+', '+h;
  const o=[teil&&teil!==h?teil:'',ort&&ort!==h?ort:''].filter(Boolean).join(', ');
  return [h,o||teile.slice(1,3).join(', ')];
 }
@@ -29,7 +30,7 @@ async function adresseSuchen(q){
  if(tok!==geoTok)return null; // inzwischen wurde neu gesucht
  geoZuletzt=Date.now();const ab=geoAbbruch=new AbortController(),t=setTimeout(()=>ab.abort(),12000);
  try{const r=await fetch(u,{signal:ab.signal,credentials:'omit'});if(!r.ok)throw Object.assign(new Error('HTTP '+r.status),{status:r.status});
-  const d=(await r.json()).map(x=>({ll:[+x.lat,+x.lon],bb:x.boundingbox&&x.boundingbox.map(Number),t:geoText(x),nr:!!(x.address&&x.address.house_number)})).filter(x=>Number.isFinite(x.ll[0]+x.ll[1]));
+  const d=(await r.json()).map(x=>({ll:[+x.lat,+x.lon],bb:x.boundingbox&&x.boundingbox.map(Number),t:geoText(x,q),nr:!!(x.address&&x.address.house_number)})).filter(x=>Number.isFinite(x.ll[0]+x.ll[1])).filter((x,i,l)=>l.findIndex(y=>y.t.join()===x.t.join())===i);
   geoCache.set(u,d);return d}
  finally{clearTimeout(t)}
 }
