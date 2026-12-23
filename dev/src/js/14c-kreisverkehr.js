@@ -136,7 +136,7 @@ function generateKreis(pts){
   let t0N,hN,hS;
   if(B){
    t0N=TN+tl;hN=t0N+25;hS=TS+tl+6;N.arbeit=S.arbeit=true;
-   for(const [z,t,sg,v] of [[N,t0N,1,'-22'],[G,TG,-1,'-12']]){quer([P(z,t,sg*h2),P(z,t,sg*(h2+gw))],{lmin:2});zeichen('1000',v,P(z,t+.6,sg*(h2+gw/2)),z.b+Math.PI)}
+   for(const [z,t,sg,v] of [[N,t0N,1,'-22'],[G,TG,-1,'-12']]){quer([P(z,t,sg*h2),P(z,t,sg*(h2+gw))],{lmin:2});zeichen('1000'+v,'',P(z,t+.6,sg*(h2+gw/2)),z.b+Math.PI)}
    gitter(rand(0,.3,TG,TS+tl));
    if(n===3)gitter(rand(1,.3,TS+tl,t0N));else{gitter(rand(n-2,.3,E[n-2].t,t0N));gitter(rand(1,.3,TS+tl,E[1].t))}
    for(const [z,t,sg] of [[N,TN,-1],[S,TS,1]])mass('geh',P(z,t,sg*(h2+.3)),P(z,t,sg*(h2+gw)));

@@ -388,7 +388,7 @@ td.n,th.n{text-align:right;white-space:nowrap}
    Alle Dateien in dev/src/js werden beim Build in der Reihenfolge ihrer Nummer
    zu einem Skript zusammengefügt und teilen sich einen Gültigkeitsbereich.
    ===================================================================== */
-const MODUS="live",VERSION="379a8b39";
+const MODUS="live",VERSION="2fb7f76c";
 // Bibliotheken, die erst bei Bedarf geladen werden
 const LIB={
  ml:'vendor/maplibre/maplibre-gl-csp.js',mlcss:'vendor/maplibre/maplibre-gl.css',mlworker:'vendor/maplibre/maplibre-gl-csp-worker.js',mlbridge:'vendor/maplibre/leaflet-maplibre-gl.js',
@@ -471,6 +471,7 @@ const MIN={
      ufs:{min:2.75,label:'Überholfahrstreifen',src:'RSA 21 Teil B 2.2.2 (2)'},
      beg:{min:5.70,label:'Restfahrbahn bei Begegnungsverkehr',src:'RSA 21 Teil B 2.2.2 (3)'},
      wech:{min:3.00,label:'Restfahrbahn bei Wechselverkehr',src:'RSA 21 Teil B 2.2.2 (4)'},
+     kreis:{min:3.00,label:'Restfahrbahn im Kreisverkehr',src:'RSA 21 Regelpläne B I/16, B I/17, B IV/4'},
      geh:{min:1.30,exc:1.00,excNote:'nur an kurzen Engstellen',label:'Gehweg',src:'RSA 21 Teil B 2.4.2'},
      gehrad:{min:1.50,exc:1.30,excNote:'nur an kurzen Engstellen',label:'Gehweg, Radverkehr frei',src:'RSA 21 Teil B 2.4.2'},
      rad:{min:1.50,exc:1.30,excNote:'nur an kurzen Engstellen',label:'Radweg',src:'RSA 21 Teil B 2.4.2'},
@@ -478,9 +479,10 @@ const MIN={
      gem:{min:2.50,exc:2.00,excNote:'nur ausnahmsweise',label:'Gemeinsamer Geh- und Radweg',src:'RSA 21 Teil B 2.4.2'}},
   C:{fs:{min:3.00,label:'Fahrstreifen',src:'RSA 21 Teil C 2.2.2'},
      beg:{min:6.00,label:'Restfahrbahn bei Begegnungsverkehr',src:'RSA 21 Teil C 2.2.2 (1)'},
-     wech:{min:3.00,label:'Restfahrbahn bei Wechselverkehr',src:'RSA 21 Teil C 2.2.2, Regelpläne C I/4, C I/5'}}
+     wech:{min:3.00,label:'Restfahrbahn bei Wechselverkehr',src:'RSA 21 Teil C 2.2.2, Regelpläne C I/4, C I/5'},
+     kreis:{min:3.00,label:'Restfahrbahn im Kreisverkehr',src:'RSA 21 Regelpläne C I/12, C I/13, C II/8'}}
 };
-const DIMCATS=[['fs','Fahrstreifen'],['ufs','Überholfahrstreifen'],['beg','Restfahrbahn Begegnungsverkehr'],['wech','Restfahrbahn Wechselverkehr'],['geh','Gehweg / Notweg'],['gehrad','Gehweg, Radverkehr frei'],['rad','Radweg'],['radfs','Radfahrstreifen'],['gem','Gemeinsamer Geh- und Radweg'],['frei','Nur Maß (ohne Prüfung)']];
+const DIMCATS=[['fs','Fahrstreifen'],['ufs','Überholfahrstreifen'],['beg','Restfahrbahn Begegnungsverkehr'],['wech','Restfahrbahn Wechselverkehr'],['kreis','Restfahrbahn Kreisverkehr'],['geh','Gehweg / Notweg'],['gehrad','Gehweg, Radverkehr frei'],['rad','Radweg'],['radfs','Radfahrstreifen'],['gem','Gemeinsamer Geh- und Radweg'],['frei','Nur Maß (ohne Prüfung)']];
 // Längsabstände: Teil B Leitbaken max. 9 m, Leitkegel max. 9 m; Teil C Leitbaken/Leitkegel max. 12 m
 const LIM={B:{bake:9,kegel:9},C:{bake:12,kegel:12}};
 
@@ -490,12 +492,14 @@ const LIM={B:{bake:9,kegel:9},C:{bake:12,kegel:12}};
 //         sg/sgg = Signalgeber eigene/Gegenrichtung [von,bis] m vor dem Bezugspunkt; dk = doppelseitige Leitbaken in der Längsabsperrung;
 //         ch/chg = Zeichenfolge [Entfernung, Zeichen, Unternummer, Zusatzzeichen, 1 = beidseitig] eigene/Gegenrichtung; end/endg = Zeichen 20 m hinter dem Ende
 //         f = Zeichenvorschrift aus RPZ (14-generator.js); n = Fahrstreifen der ganzen Fahrbahn (mindestens); eig = davon in eigener Richtung (Vorgabe 2);
+//         kr = Kreisverkehr mit eigener Eingabe (14c-kreisverkehr.js);
 //         nm = nicht spiegelbar; rep/repg = Zeichen, das bei Arbeitsstellen über 1000 m alle 500 m wiederholt wird, eigene/Gegenrichtung
 const Z400=()=>[{code:'ZZ',text:'400 m',no:'1004-30-400'}];
 const C_STD=()=>[[400,'123','',Z400()],[200,'276',''],[100,'274','-50']];
 const C_400=()=>[[400,'123','',Z400()]];
 const C_50=()=>[[400,'123','',Z400()],[100,'274','-50']];
 const C_LZA=()=>[[400,'123','',Z400()],[300,'274','-50',[{code:'276',v:''}]],[200,'131','']];
+const C_KREIS=()=>[[400,'123','',Z400()],[300,'274','-50'],[200,'131','']];
 // Zeichenfolgen Teil B mit Tafel: Z 123 in 70–100 m, Tafel in 50–70 m
 const B_TAFEL=(code,v)=>[['dz','123',''],[60,code,v]];
 const RP={
@@ -514,8 +518,8 @@ const RP={
  'B I/13':['Vierstreifige Fahrbahn mit Sperrung der Fahrstreifen einer Richtung',[70,100],9,'strecke','Verschwenkung und Rückverschwenkung 1:10 durch einseitige Leitbaken, Querabstand 0,5 m, Warnleuchte auf jeder Leitbake. Fahrstreifenbegrenzung gelb, Leitschwellen oder Leitborde. Fahrstreifen je mind. 3,00 m.',{f:'richtung',n:4,nm:1,g:[70,100],ch:B_TAFEL('531','-20'),chg:B_TAFEL('531','-20'),s:'Z 123 in 70–100 m und Z 531-20 in 50–70 m, beide Richtungen'}],
  'B I/14':['Zweistreifige Fahrbahn mit halbseitiger Sperrung – Einbahnstraßenregelung',null,9,'edge','Querabsperrung in der gesperrten Richtung: Absperrschrankengitter mit mind. 5 roten Warnleuchten; anderes Ende mind. 3 gelbe. Restfahrstreifen mind. 3,0 m. Umleitung und Anpassung vorhandener Zeichen eintragen.',{r:3.00,s:'Z 267 an beiden Enden für die gesperrte Richtung; Z 220 (Einbahnstraße); Z 209 bzw. Z 214 an den Knotenpunkten; in einmündenden Straßen Z 123 mit Z 1000-11/-21'}],
  'B I/15':['Sperrung einer Straße',null,9,'voll','Querabsperrungen durch Absperrschrankengitter mit mind. 5 roten Warnleuchten. Umleitung beschildern und vorhandene Zeichen anpassen.',{s:'Z 250 an den Querabsperrungen; Z 357 bzw. Z 357-50/-51/-52 nach tatsächlicher Durchlässigkeit unmittelbar hinter dem vorgelagerten Knotenpunkt'}],
- 'B I/16':['Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichenanlage mit Fußgängerquerung (Variante 1)',[50,70],5,null,'Längsabsperrung auf dem Knotenpunktarm durch doppelseitige Leitbaken, max. 5 m. Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen. Signalpläne beifügen.',{s:'Z 123 in 50–70 m an jeder Zufahrt; Signalgeber mit Haltlinie 20–30 m vor dem Bezugspunkt'}],
- 'B I/17':['Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichenanlage mit Fußgängerquerung (Variante 2)',[50,70],5,null,'Querabsperrung auf der Fahrbahn durch Absperrschrankengitter mit 5 roten Warnleuchten; Längsabsperrung doppelseitige Leitbaken mit Warnleuchten, max. 5 m. Gehweg-Querabsperrung mit mind. 2 gelben Warnleuchten.',{s:'Z 123 in 50–70 m an jeder Zufahrt; Signalgeber 20–30 m; Z 250; Z 357-51 an der vorgelagerten Kreuzung; Z 1000-12/-22'}],
+ 'B I/16':['Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichenanlage mit Fußgängerquerung (Variante 1)',[50,70],5,'kreis','Längsabsperrung auf dem Knotenpunktarm durch doppelseitige Leitbaken, max. 5 m. Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen. Signalpläne beifügen.',{kr:'rand',nm:1,r:3.00,sg:[20,30],s:'Z 123 in 50–70 m an jeder Zufahrt; Signalgeber mit Haltlinie 20–30 m vor dem Bezugspunkt'}],
+ 'B I/17':['Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichenanlage mit Fußgängerquerung (Variante 2)',[50,70],5,'kreis','Querabsperrung auf der Fahrbahn durch Absperrschrankengitter mit 5 roten Warnleuchten; Längsabsperrung doppelseitige Leitbaken mit Warnleuchten, max. 5 m. Gehweg-Querabsperrung mit mind. 2 gelben Warnleuchten.',{kr:'voll',nm:1,r:3.00,sg:[20,30],s:'Z 123 in 50–70 m an jeder Zufahrt; Signalgeber 20–30 m; Z 250; Z 357-51 an der vorgelagerten Kreuzung; Z 1000-12/-22'}],
  'B I/18':['Zweistreifige Fahrbahn mit halbseitiger Sperrung und Einmündung – Verkehrsregelung durch Lichtzeichenanlage',[50,70],9,'edge','Querabsperrung vor der Einmündung: Absperrschrankengitter mit mind. 5 roten Warnleuchten und Leitbake mit gelber Warnleuchte. Querabsperrung der Fahrbahn: doppelseitige Leitbaken (längs 1–2 m, quer 0,6–1 m) mit Warnleuchten.',{g:[50,70],sg:[0,10],sgg:[20,20],r:3.00,s:'Z 123 in 50–70 m, beide Richtungen; Signalgeber 0–10 m bzw. 20 m; in der Einmündung Z 267, Z 125, Z 220; Z 357 an der vorgelagerten Kreuzung'}],
  'B I/19':['Zweistreifige Fahrbahn mit halbseitiger Sperrung und Einmündung – Verkehrsregelung durch Lichtzeichenanlage mit Fußgängerquerung',[50,70],9,'edge','Gehweg-Querabsperrung: Absperrschrankengitter mit mind. 2 gelben Warnleuchten und Z 1000-12/-22. Signalpläne beifügen.',{g:[50,70],sg:[5,10],sgg:[20,30],r:3.00,s:'Z 123 in 50–70 m, beide Richtungen; Signalgeber 5–10 m bzw. 20–30 m'}],
  'B II/1':['Paralleler Geh- und Radweg mit Sperrung des Radweges (Gehweg analog) – geringe Einengung der Fahrbahn',[50,70],9,'aussen','Radweg mind. 1,50 m, Gehweg mind. 1,30 m, Wegbegrenzung gelb. Querabsperrung: Gitter mit mind. 3 gelben Warnleuchten und Leitbake. Auswahlfeld: geringe Verkehrsstärke 30–50 m, Richtungsfahrbahn 70–100 m.',{s:'Z 123 in 50–70 m'}],
@@ -532,7 +536,7 @@ const RP={
  'B IV/1':['Arbeitsstelle von kürzerer Dauer mit Einengung eines Fahrstreifens',[50,70],9,'edge','Leitkegel mind. 0,50 m hoch, längs max. 9 m, Querabsperrung Leitkegelabstand 1 m. Auswahlfeld: geschwindigkeitsreduzierter Bereich bzw. geringe Verkehrsstärke 30–50 m.',{g:[50,70],k:1,tl:1,r:6.00,s:'Z 123 in 50–70 m, beide Richtungen'}],
  'B IV/2':['Arbeitsstelle von kürzerer Dauer auf Straßen mit Vzul ≤ 50 km/h',[50,70],9,'edge','Querabsperrung mind. 3 Leitkegel (mind. 0,50 m) im Abstand von 1 m, längs max. 9 m. Engstelle max. 50 m, Restfahrbahn mind. 3,00 m.',{g:[50,70],k:1,tl:1,r:3.00,e:1,s:'Z 123 in 50–70 m, beide Richtungen'}],
  'B IV/3':['Arbeitsstelle von kürzerer Dauer mit Sperrung des Schienenbahnbereiches',[70,100],6,'strecke','Querabsperrung 3 Leitkegel 1,00 m (Z 610-43) mit synchronem gelbem Blinklicht, Abstand 1 m; Längsabsperrung Leitkegel max. 6 m. Sh 2 nach Festlegung des Verkehrsbetriebs.',{f:'schiene_kurz',n:4,nm:1,g:[70,100],ch:B_TAFEL('531','-20'),chg:B_TAFEL('531','-20'),k:1,tl:1,s:'Z 123 in 70–100 m; Z 531-20 mit Warnleuchte in 50–70 m'}],
- 'B IV/4':['Zweistreifige Fahrbahn mit Kreisverkehr – Arbeitsstelle von kürzerer Dauer',[50,70],2,null,'Leitkegel längs max. 2 m; Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen.',{k:1,tl:1,s:'Z 123 in 50–70 m an jeder Zufahrt'}],
+ 'B IV/4':['Zweistreifige Fahrbahn mit Kreisverkehr – Arbeitsstelle von kürzerer Dauer',[50,70],2,'kreis','Leitkegel längs max. 2 m; Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen.',{kr:'insel',nm:1,k:1,tl:1,s:'Z 123 in 50–70 m an jeder Zufahrt'}],
  'C I/1':['Arbeitsstelle bei befestigtem Seitenstreifen ohne Einengung der Fahrbahn',[400,400],12,'land','Längsabsperrung durch doppelseitige Leitbaken, max. 12 m; Absperrschranken an den Enden.',{f:'seitenstreifen',ch:[[400,'123','',[{code:'274',v:'-70'}]]],rep:['274','-70'],s:'Z 123 mit Z 274-70 in 400 m; Z 274-70 bei Arbeitsstellen über 1000 m alle 500 m wiederholen; dann Z 278-70 20 m hinter dem Ende'}],
  'C I/2':['Arbeitsstelle bei befestigtem Seitenstreifen ohne Einengung der Fahrbahn auf einen Fahrstreifen',[400,400],12,'land','Querabsperrung: mind. 3 doppelseitige Leitbaken, Verziehung ca. 1:3, quer max. 0,6 m, Warnleuchte auf jeder Leitbake; Längsabsperrung doppelseitige Leitbaken max. 12 m. Fahrstreifen mind. 3,00 m.',{dk:1,r:6.00,ch:C_STD(),chg:[[400,'123','',Z400()],[200,'276','']],end:['282',''],endg:['280',''],s:'Z 123 mit Z 1004-30 (400 m) in 400 m, Z 276 in 200 m, Z 274-50 in 100 m; Gegenrichtung Z 123 mit Z 1004-30 in 400 m, Z 276 in 200 m; Z 282 bzw. Z 280 20 m hinter dem Ende'}],
  'C I/3':['Verkehrsführung über Behelfsfahrstreifen',[400,400],12,'land','Querabsperrung mind. 3 einseitige Leitbaken, Verziehung ca. 1:3, quer max. 0,6 m, Warnleuchte auf jeder Leitbake; Längsabsperrung einseitige Leitbaken max. 12 m. Fahrstreifen je mind. 3,00 m.',{f:'behelf',r:6.00,ch:C_STD(),chg:[[400,'123','',Z400()],[200,'276','']],end:['282',''],endg:['280',''],rep:['274','-50'],repg:['276',''],s:'Z 123 mit Z 1004-30 (400 m) in 400 m, Z 276 in 200 m, Z 274-50 in 100 m; Gegenrichtung Z 123 in 400 m, Z 276 in 200 m; Z 282 bzw. Z 280 20 m hinter dem Ende'}],
@@ -544,8 +548,8 @@ const RP={
  'C I/9':['Dreistreifige Fahrbahn – Sperrung der einstreifigen Richtung',[400,400],12,'land','Verschwenkung und Rückverschwenkung ca. 1:10 mit einseitigen Leitbaken und Warnleuchten; Fahrstreifenbegrenzung gelb oder Leitschwellen. Fahrstreifen mind. 3,00 m.',{f:'richtung',n:3,eig:1,nm:1,ch:[[400,'123','',Z400()],[200,'511','-10'],[100,'274','-50']],chg:[[400,'123','',Z400()],[200,'531','-20',null,1],[100,'274','-50',null,1]],end:['278','-50'],endg:['278','-50'],rep:['274','-50'],repg:['274','-50'],s:'Z 123 mit Z 1004-30 in 400 m, Z 511-10 in 200 m, Z 274-50 in 100 m; Gegenrichtung Z 123 in 400 m, Z 531-20 in 200 m, Z 274-50 in 100 m; Z 278-50 20 m hinter dem Ende'}],
  'C I/10':['Arbeitsstellenumfahrung mit Behelfsfahrbahn',[400,400],12,'land','Verschwenkungen ca. 1:10 mit einseitigen Leitbaken und Warnleuchten; Verschwenkungen mit Schleppkurven bemessen. Fahrstreifen je mind. 3,00 m.',{f:'umfahrung',nm:1,ch:[[400,'123','',Z400()],[300,'276',''],[200,'514','-20'],[100,'274','-50']],chg:[[400,'123','',Z400()],[300,'276',''],[200,'514','-10'],[100,'274','-50']],end:['282',''],endg:['282',''],rep:['274','-50'],repg:['274','-50'],s:'Z 123 mit Z 1004-30 in 400 m, Z 276 in 300 m, Z 514-20 bzw. Z 514-10 in 200 m, Z 274-50 in 100 m, beide Richtungen; Z 282 20 m hinter dem Ende'}],
  'C I/11':['Dreistreifige Fahrbahn – Sperrung des rechten Fahrstreifens der zweistreifigen Richtung unter Verschwenkung des Gegenverkehrs',[400,400],12,'land','Querabsperrung mind. 3 einseitige Leitbaken mit Warnleuchte, Verziehung ca. 1:3; Fahrstreifenbegrenzung gelb, Leitschwellen oder Leitborde. Fahrstreifen mind. 3,00 m.',{f:'rechts',n:3,nm:1,ch:[[400,'123','',Z400()],[200,'532','-10'],[100,'274','-50']],chg:C_50(),end:['278','-50'],endg:['278','-50'],rep:['274','-50'],repg:['274','-50'],s:'Z 123 mit Z 1004-30 in 400 m, Z 532-10 in 200 m, Z 274-50 in 100 m; Gegenrichtung Z 123 in 400 m, Z 274-50 in 100 m; Z 278-50 20 m hinter dem Ende'}],
- 'C I/12':['Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichenanlage',[400,400],12,null,'Längsabsperrung auf dem Knotenpunktarm doppelseitige Leitbaken max. 12 m, auf der Kreisfahrbahn einseitige Leitbaken max. 5 m. Signalgeber 20 m vor dem Bezugspunkt. Kreisfahrbahn mind. 3,00 m.',{s:'Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 300 m, Z 131 in 200 m an den betroffenen Zufahrten'}],
- 'C I/13':['Zweistreifige Fahrbahn mit Kreisverkehr – Sperrung, Verkehrsregelung durch Lichtzeichenanlage',[400,400],3,null,'Längsabsperrung doppelseitige Leitbaken mit Warnleuchten, max. 3 m; Querabsperrung Absperrschranken mit 5 roten Warnleuchten. Z 357 an der vorgelagerten Kreuzung.',{s:'Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 300 m, Z 131 in 200 m; Z 250 an der Sperrung; Z 357'}],
+ 'C I/12':['Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichenanlage',[400,400],12,'kreis','Längsabsperrung auf dem Knotenpunktarm doppelseitige Leitbaken max. 12 m, auf der Kreisfahrbahn einseitige Leitbaken max. 5 m. Signalgeber 20 m vor dem Bezugspunkt. Kreisfahrbahn mind. 3,00 m.',{kr:'rand',nm:1,r:3.00,sg:20,ch:C_KREIS(),s:'Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 300 m, Z 131 in 200 m an den betroffenen Zufahrten'}],
+ 'C I/13':['Zweistreifige Fahrbahn mit Kreisverkehr – Sperrung, Verkehrsregelung durch Lichtzeichenanlage',[400,400],3,'kreis','Längsabsperrung doppelseitige Leitbaken mit Warnleuchten, max. 3 m; Querabsperrung Absperrschranken mit 5 roten Warnleuchten. Z 357 an der vorgelagerten Kreuzung.',{kr:'voll',nm:1,r:3.00,sg:0,ch:C_KREIS(),s:'Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 300 m, Z 131 in 200 m; Z 250 an der Sperrung; Z 357'}],
  'C II/1':['Arbeitsstelle von kürzerer Dauer mit Beschilderung auf Straßen mit geringer Verkehrsstärke',[400,400],12,'land','Leitkegel mind. 0,50 m, längs max. 12 m; Querabsperrung mind. 3 Leitkegel, quer max. 0,6 m, Verziehung 1:3. Restfahrbahn mind. 6,00 m. Wahlfeld: Leitkegel 0,75 m mit gelbem Blitzlicht als Vorwarneinrichtung in 200 m.',{k:1,tl:1,r:6.00,ch:[[400,'123','',Z400()]],chg:[[400,'123','',Z400()]],s:'Z 123 mit Z 1004-30 (400 m) in 400 m, beide Richtungen'}],
  'C II/2':['Arbeitsstelle von kürzerer Dauer mit fahrbarer Absperrtafel',[400,400],12,'land','Fahrbare Absperrtafel Z 616-31 am Bezugspunkt, nur mit Zugfahrzeug. Querabsperrung mind. 3 Leitkegel, Verziehung 1:3; Engstelle max. 50 m. Leitkegel 0,75 m mit Blitzlicht in 200 m nur, wenn die Tafel nicht aus 200 m erkennbar ist.',{f:'tafel',chg:C_400(),k:1,tl:1,r:3.00,e:1,s:'Z 616-31 am Bezugspunkt; Gegenrichtung Z 123 mit Z 1004-30 in 400 m'}],
  'C II/3':['Bewegliche Arbeitsstelle (nur bei Tageslicht und guten Sichtverhältnissen)',null,12,'land','Fahrbare Absperrtafel Z 616-31; Bereich der beweglichen Arbeitsstelle max. 1000 m.',{f:'beweglich',ch:[[400,'123','',[{code:'ZZ',text:'↑ 1000 m ↑',no:'1001-30-1000'}]]],chg:[[400,'123','',[{code:'ZZ',text:'↑ 1000 m ↑',no:'1001-30-1000'}]]],k:1,tl:1,s:'Z 616-31; Wahlfeld Z 123 mit Z 1001-30 in 400 m'}],
@@ -553,7 +557,7 @@ const RP={
  'C II/5':['Arbeitsstelle von kürzerer Dauer, dreistreifige Fahrbahn – Sperrung der einstreifigen Richtung (Verschwenkung)',[400,400],6,'land','Fahrbare Absperrtafeln Z 616; Verschwenkung ca. 1:10 mit Leitkegeln, quer max. 0,6 m; Längsabsperrung Leitkegel max. 6 m.',{f:'richtung',n:3,eig:1,nm:1,ch:C_50(),chg:C_50(),end:['278','-50'],endg:['278','-50'],rep:['274','-50'],repg:['274','-50'],k:1,tl:1,s:'Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 100 m, Z 616 in 100 m; Gegenrichtung Z 123 in 400 m, Z 274-50 in 100 m, Z 616 am Bezugspunkt; Z 278-50 20 m hinter dem Ende'}],
  'C II/6':['Arbeitsstelle von kürzerer Dauer auf dreistreifiger Fahrbahn – Sperrung des linken (bzw. rechten) Fahrstreifens der zweistreifigen Richtung',null,12,'land','Fahrbare Absperrtafel Z 616; Längsabsperrung Leitkegel max. 12 m.',{f:'links_tafel',n:3,nm:1,g:[400,400],ch:[[200,'274','-50']],chg:C_400(),end:['278','-50'],rep:['274','-50'],k:1,tl:1,s:'Z 274-50 in 200 m, Z 616 am Bezugspunkt; Gegenrichtung Z 123 mit Z 1004-30 in 400 m; Z 278-50 20 m hinter dem Ende'}],
  'C II/7':['Arbeitsstelle von kürzerer Dauer auf dreistreifiger Fahrbahn – Sperrung der einstreifigen Richtung',[400,400],6,'land','Fahrbare Absperrtafel Z 616; Längsabsperrung Leitkegel max. 6 m.',{f:'rechts',n:3,nm:1,ch:[[400,'123','',Z400()],[200,'274','-50']],chg:[[400,'123','',Z400()],[200,'274','-50']],end:['278','-50'],endg:['278','-50'],k:1,tl:1,s:'Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 200 m, Z 616 in 50 m, beide Richtungen; Z 278-50 20 m hinter dem Ende'}],
- 'C II/8':['Arbeitsstelle von kürzerer Dauer auf zweistreifiger Fahrbahn mit Kreisverkehr',[200,200],2,null,'Leitkegel längs max. 2 m; Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen.',{k:1,tl:1,s:'Z 123 in 200 m an jeder Zufahrt'}],
+ 'C II/8':['Arbeitsstelle von kürzerer Dauer auf zweistreifiger Fahrbahn mit Kreisverkehr',[200,200],2,'kreis','Leitkegel längs max. 2 m; Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen.',{kr:'insel',nm:1,k:1,tl:1,s:'Z 123 in 200 m an jeder Zufahrt'}],
  'C II/AmS 1':['Arbeitsstelle mit nicht befahrbarer Fläche in Fahrbahnmitte und Arbeitsfahrzeug mit Sonderrechten',[200,200],12,'land','Leitkegel mind. 0,50 m, dem Arbeitsfortschritt entsprechend; max. 1000 m; Wartezeit max. 10 Minuten. Sicherheitskennzeichnung nach DIN 30710.',{f:'ams_mitte',nm:1,ch:[[200,'123','',[{code:'276',v:''}]]],chg:[[200,'123','',[{code:'ZZ',text:'↑ 2 km ↑',no:'1001-31-2'}]]],k:1,s:'Z 123 mit Z 276 in 200 m; Gegenrichtung Z 123 mit Z 1001-31 in 200 m'}],
  'C II/AmS 2':['Arbeitsstelle mit nicht befahrbarer Fläche in Fahrbahnmitte und Arbeitsfahrzeug mit Sonderrechten unter Anhalten einer Fahrtrichtung',[200,200],12,'land','Z 267 am Sicherungsfahrzeug gegen die Fahrtrichtung; max. 1000 m; Wartezeit max. 10 Minuten.',{f:'ams_mitte',nm:1,g:[400,400],ch:[[200,'123','',[{code:'276',v:''}]]],chg:[[400,'123','']],k:1,s:'Z 123 mit Z 276 in 200 m; Gegenrichtung Z 123 in 400 m'}],
  'C II/AmS 3':['Arbeitsstelle mit örtlich fortschreitenden Arbeiten am Fahrbahnrand',[200,200],12,'land','Leitkegel mind. 0,30 m; Längsabsperrung und Beschilderung i. d. R. alle 1000 m anpassen.',{f:'ams_rand',nm:1,g:[400,400],ch:[[200,'123','',[{code:'274',v:'-50'}]]],chg:[[400,'123',''],[100,'274','-50',[{code:'276',v:''}]]],endg:['282',''],k:1,s:'Z 123 mit Z 274-50 in 200 m; Gegenrichtung Z 123 in 400 m, Z 274-50 mit Z 276 in 100 m; Z 282 20 m hinter dem Ende'}]
@@ -704,7 +708,7 @@ function migrate(o){
    die Objekte der übrigen Bauphasen liegen in PR.ph[i].objects (bei der aktuellen steht dort null). */
 function newProject(){return {v:2,id:uid()+uid(),name:'Neuer Verkehrszeichenplan',view:{c:[53.5503,10.0007],z:18},base:'bm_farbe',custom:{url:'',layer:'',wms:false,attr:''},objects:[],bg:null,cad:null,
  ph:[{id:uid(),name:'Bauphase 1',von:'',bis:'',objects:null,c:null}],pi:0,
- assist:{ort:'B',dauer:'lang',bereich:'fahrbahn',fbtyp:'zwei',mass:'auto',reg:'lza',fuss:false,gr:'geh_notweg',kurz:'einengung',creg:'vz',ckurz:'beschilderung',fb:6.5,ab:2.5,gw:2.5,nw:1.5,tempo:'',twoWay:true,mirror:false,dz:null},
+ assist:{ort:'B',dauer:'lang',bereich:'fahrbahn',fbtyp:'zwei',mass:'auto',reg:'lza',fuss:false,gr:'geh_notweg',kurz:'einengung',creg:'vz',ckurz:'beschilderung',fb:6.5,ab:2.5,kb:2,gw:2.5,nw:1.5,tempo:'',twoWay:true,mirror:false,dz:null},
  antrag:{ort:'Hamburg',grund:'a1',datum:todayISO(),ortslage:'innerorts'},
  print:{mode:'auto',paper:'a3',scale:250,sym:8,frame:false,c:null},ui:{sym:34,labels:true,snap:true,lay:{}}}}
 let PR=newProject();
@@ -1523,7 +1527,7 @@ const TOOLS=[
  {id:'text',l:'Text',i:'<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">T</text>'},
  {id:'measure',l:'Messen',i:'<path d="M3 16l13-13 5 5-13 13z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2" stroke="currentColor" stroke-width="1.5"/>'}
 ];
-const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Umleitung in Fahrtrichtung klicken: auf der Zufahrt vor dem ersten Abbiegen beginnen, an jeder Kreuzung mit Richtungswechsel klicken. Doppelklick/Enter beendet und setzt die Zeichen.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
+const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},kreis:{min:3},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Umleitung in Fahrtrichtung klicken: auf der Zufahrt vor dem ersten Abbiegen beginnen, an jeder Kreuzung mit Richtungswechsel klicken. Doppelklick/Enter beendet und setzt die Zeichen.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
 function setTool(t){
  tool=typeof t==='string'?{id:t}:t;draft=[];draftLayer.clearLayers();if(tool.id!=='select'&&selIds.size)select(null);
  const d=TDEF[tool.id]||{};
@@ -1531,7 +1535,7 @@ function setTool(t){
  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool.id)));
  document.querySelectorAll('.lgrid button').forEach(b=>b.setAttribute('aria-pressed',String(tool.id==='sign'&&b.dataset.code===tool.code)));
  const h=$('#hint');
- if(tool.id==='select'){h.hidden=true}else{h.hidden=false;$('#hint-t').textContent=tool.id==='sign'?`Z ${tool.code==='ZZ'?'(Zusatzzeichen)':tool.code} ${CATM[tool.code]?CATM[tool.code].name:''}: Standort klicken. Danach mit dem gelben Griff oder Taste R drehen.`:(d.hint||'');$('#hint-done').hidden=!(d.min&&!d.n)}
+ if(tool.id==='select'){h.hidden=true}else{h.hidden=false;$('#hint-t').textContent=tool.id==='kreis'?kreisSchritt(kreisPlan(),0):tool.id==='sign'?`Z ${tool.code==='ZZ'?'(Zusatzzeichen)':tool.code} ${CATM[tool.code]?CATM[tool.code].name:''}: Standort klicken. Danach mit dem gelben Griff oder Taste R drehen.`:(d.hint||'');$('#hint-done').hidden=!(d.min&&!d.n)}
  renderHandles();
  if(tool.id==='select'){auswahl().forEach(redrawObj)}
 }
@@ -1544,7 +1548,8 @@ function snapLL(e){
  return best?[best[0],best[1]]:[e.latlng.lat,e.latlng.lng];
 }
 function drawDraft(cur){
- draftLayer.clearLayers();if(!draft.length)return;
+ draftLayer.clearLayers();if(tool.id==='kreis'&&!draft.length)$('#hint-t').textContent=kreisSchritt(kreisPlan(),0);if(!draft.length)return;
+ if(tool.id==='kreis'){drawKreisDraft(cur);return}
  const pts=cur?[...draft,[cur.lat,cur.lng]]:draft;
  const closed=['area','notweg'].includes(tool.id);
  const col=tool.id==='gen'?'#0a6fd6':'#141414';
@@ -1574,6 +1579,7 @@ async function finishDraft(){
  const pts=[];for(const q of draft){if(!pts.length||dist(pts.at(-1),q)>.05)pts.push(q)}
  const d=TDEF[tool.id]||{};const id=tool.id;
  if(pts.length<(d.min||2)){toast('Zu wenige Punkte');return}
+ if(id==='kreis'){const f=kreisMasse(kreisPlan(),PR.assist,pts).f;if(f){toast(f);return}}
  draft=[];draftLayer.clearLayers();
  if(id==='measure'){const v=dist(pts[0],pts[1]);toast('Abstand: '+nf(v)+' m');$('#hint-t').textContent='Abstand: '+nf(v)+' m – weitere zwei Punkte klicken oder Esc.';return}
  if(id==='calib'){const meas=dist(pts[0],pts[1]);const v=await modal(`<h2>Kalibrieren</h2><p>Gemessener Abstand im Bild: <b>${nf(meas)} m</b>. Wie lang ist die Strecke in Wirklichkeit?</p><div class="frm"><label>Tatsächlicher Abstand (m)<input type="number" step="0.01" min="0.01" data-ret value="${meas.toFixed(2)}"></label></div>`,[['Übernehmen','__input','y'],['Abbrechen',null,'']]);
@@ -1581,6 +1587,7 @@ async function finishDraft(){
   if(real>0&&PR.bg){snap();const f=real/meas;const p1=xy(pts[0],PR.bg.c);PR.bg.c=toLL(mul(p1,1-f),PR.bg.c);PR.bg.mpp*=f;await bgRebuild();refresh();toast('Maßstab gesetzt: '+nf(PR.bg.mpp*100)+' cm/Pixel')}
   setTool('select');return}
  if(id==='gen'){generate(pts);setTool('select');return}
+ if(id==='kreis'){generateKreis(pts);setTool('select');return}
  snap();let o;
  const T=TEIL();
  switch(id){
@@ -1691,19 +1698,21 @@ const AF=[
  {k:'cplan',l:'Regelplan',o:a=>RPOPT(k=>a.dauer==='kurz'?/^C II/.test(k):/^C I\//.test(k)),w:a=>a.ort==='C'},
  {k:'bereich',l:'Lage der Arbeitsstelle',o:()=>[['fahrbahn','Auf der Fahrbahn'],['gehrad','Auf Geh- und/oder Radweg'],['schiene','Im Gleisbereich einer Schienenbahn']],w:a=>a.ort==='B'&&a.dauer==='lang'&&!a.rpx},
  {k:'fbtyp',l:'Straße',o:()=>[['gering','Geringe Verkehrsstärke oder geschwindigkeitsreduzierter Bereich'],['zwei','Zweistreifige Fahrbahn'],['vier','Vier- bzw. dreistreifige Fahrbahn']],w:a=>a.ort==='B'&&a.dauer==='lang'&&a.bereich==='fahrbahn'&&!a.rpx},
- {k:'mass',l:'Art der Einschränkung',o:a=>a.fbtyp==='gering'?[['auto','Einengung – nach Restbreite bestimmen'],['voll','Vollsperrung']]:a.fbtyp==='zwei'?[['auto','Einengung am Rand – nach Restbreite bestimmen'],['behelf','Führung über Behelfsfahrstreifen'],['mitte','Arbeitsstelle in Fahrbahnmitte'],['beidseitig','Beidseitige Einengung (geringe Verkehrsstärke)'],['einmuendung','Halbseitige Sperrung an einer Einmündung'],['kreisel','Im Bereich eines Kreisverkehrs'],['voll','Vollsperrung']]:[['rechts_seiten','Rechter Fahrstreifen gesperrt, Führung über Seitenstreifen'],['links_seiten','Linker Fahrstreifen gesperrt, Führung über Seitenstreifen'],['rechts','Rechter Fahrstreifen gesperrt'],['links','Linker Fahrstreifen gesperrt'],['richtung','Alle Fahrstreifen einer Richtung gesperrt'],['voll','Vollsperrung']],w:a=>a.ort==='B'&&a.dauer==='lang'&&a.bereich==='fahrbahn'&&!a.rpx},
+ {k:'mass',l:'Art der Einschränkung',o:a=>a.fbtyp==='gering'?[['auto','Einengung – nach Restbreite bestimmen'],['voll','Vollsperrung']]:a.fbtyp==='zwei'?[['auto','Einengung am Rand – nach Restbreite bestimmen'],['behelf','Führung über Behelfsfahrstreifen'],['mitte','Arbeitsstelle in Fahrbahnmitte'],['beidseitig','Beidseitige Einengung (geringe Verkehrsstärke)'],['einmuendung','Halbseitige Sperrung an einer Einmündung'],['kreisel','Kreisverkehr: Ausfahrt und Außenrand gesperrt'],['kreisel_voll','Kreisverkehr: eine Zufahrt voll gesperrt'],['voll','Vollsperrung']]:[['rechts_seiten','Rechter Fahrstreifen gesperrt, Führung über Seitenstreifen'],['links_seiten','Linker Fahrstreifen gesperrt, Führung über Seitenstreifen'],['rechts','Rechter Fahrstreifen gesperrt'],['links','Linker Fahrstreifen gesperrt'],['richtung','Alle Fahrstreifen einer Richtung gesperrt'],['voll','Vollsperrung']],w:a=>a.ort==='B'&&a.dauer==='lang'&&a.bereich==='fahrbahn'&&!a.rpx},
  {k:'gr',l:'Situation am Geh-/Radweg',o:()=>[['geh_notweg','Gehweg gesperrt, Notweg auf der Fahrbahn'],['geh_eng','Gehweg eingeengt, Mindestbreite bleibt'],['rad_parallel','Paralleler Geh- und Radweg, Radweg gesperrt'],['rad_gem','Paralleler Geh- und Radweg, Radweg gesperrt, gemeinsamer Geh- und Radweg'],['rad_nbp','Getrennter Geh-/Radweg (nicht benutzungspflichtig), Radweg gesperrt'],['gehrad_verschwenk','Geh- und Radweg gesperrt, Notweg über Fahrbahn, Verschwenkung'],['gehrad_halb','Geh- und Radweg gesperrt, Notweg über Fahrbahn, halbseitige Sperrung'],['halb_lza','Halbseitige Sperrung + teilweise Gehwegsperrung, LZA'],['halb_lza_fuss','Halbseitige Sperrung, LZA mit Fußgängerführung'],['tunnel','Fußgängerschutztunnel']],w:a=>a.ort==='B'&&a.dauer==='lang'&&a.bereich==='gehrad'&&!a.rpx},
  {k:'kurz',l:'Situation',o:()=>[['fahrbahn','Arbeitsstelle auf der Fahrbahn – nach Restbreite bestimmen'],['schiene','Sperrung des Schienenbereichs'],['kreisel','Zweistreifige Fahrbahn mit Kreisverkehr']],w:a=>a.ort==='B'&&a.dauer==='kurz'&&!a.rpx},
- {k:'fb',l:'Fahrbahnbreite gesamt (m)',t:'num',w:a=>a.ort!=='D'},
- {k:'ab',l:a=>a.bereich==='gehrad'&&a.ort==='B'&&a.dauer==='lang'&&!a.rpx&&!['halb_lza','halb_lza_fuss','gehrad_halb','gehrad_verschwenk'].includes(a.gr)?'Breite der Arbeitsstelle auf dem Geh-/Radweg (m)':'Gesperrte Breite der Fahrbahn bis zu den Leitbaken (m)',t:'num',w:a=>a.ort!=='D'&&!(!a.rpx&&a.bereich==='gehrad'&&a.gr==='geh_notweg'&&a.dauer==='lang'&&a.ort==='B')&&!(!a.rpx&&a.fbtyp!=='vier'&&a.mass==='voll'&&a.bereich==='fahrbahn'&&a.dauer==='lang')},
- {k:'gw',l:'Gehwegbreite (m)',t:'num',w:a=>a.ort==='B'&&a.dauer==='lang'&&((!a.rpx&&a.bereich==='gehrad'&&['geh_notweg','geh_eng'].includes(a.gr))||['B II/4','B II/9'].includes(a.rpx)||/^B II\/([5678]|10)$/.test(decide(a).plan))},
+ {k:'fb',l:a=>kreisArt(a)?'Fahrbahnbreite der Zufahrten (m)':'Fahrbahnbreite gesamt (m)',t:'num',w:a=>a.ort!=='D'},
+ {k:'ab',l:a=>kreisArt(a)?'Gesperrte Breite der Zufahrt bis zu den Leitbaken (m)':a.bereich==='gehrad'&&a.ort==='B'&&a.dauer==='lang'&&!a.rpx&&!['halb_lza','halb_lza_fuss','gehrad_halb','gehrad_verschwenk'].includes(a.gr)?'Breite der Arbeitsstelle auf dem Geh-/Radweg (m)':'Gesperrte Breite der Fahrbahn bis zu den Leitbaken (m)',t:'num',w:a=>a.ort!=='D'&&kreisArt(a)!=='insel'&&!(!a.rpx&&a.bereich==='gehrad'&&a.gr==='geh_notweg'&&a.dauer==='lang'&&a.ort==='B')&&!(!a.rpx&&a.fbtyp!=='vier'&&a.mass==='voll'&&a.bereich==='fahrbahn'&&a.dauer==='lang')},
+ {k:'kb',l:a=>`Gesperrte Breite auf der Kreisfahrbahn bis zu den ${kreisArt(a)==='insel'?'Leitkegeln':'Leitbaken'} (m)`,t:'num',w:a=>['rand','insel'].includes(kreisArt(a))},
+ {k:'gw',l:'Gehwegbreite (m)',t:'num',w:a=>a.ort==='B'&&a.dauer==='lang'&&((!a.rpx&&a.bereich==='gehrad'&&['geh_notweg','geh_eng'].includes(a.gr))||['B II/4','B II/9'].includes(a.rpx)||/^B (II\/([5678]|10)|I\/1[67])$/.test(decide(a).plan))},
  {k:'nw',l:'Notwegbreite auf der Fahrbahn (m)',t:'num',w:a=>a.ort==='B'&&a.dauer==='lang'&&((!a.rpx&&a.bereich==='gehrad'&&a.gr==='geh_notweg')||['B II/4','B II/9'].includes(a.rpx))},
  {k:'reg',l:'Regelung an der Engstelle',o:()=>[['lza','Lichtzeichenanlage (Baustellenampel)'],['vz','Vorrang nach § 6 StVO bzw. Z 208 / Z 308'],['einbahn','Einbahnregelung']],w:a=>needsReg(a)},
  {k:'v208',l:'Vorrang mit Z 208 / Z 308 regeln (Wartepflicht nicht eindeutig, RSA 21 Teil B 2.3.4)',t:'check',w:a=>a.ort==='B'&&decide(a).plan==='B I/2'},
  {k:'fuss',l:'Fußgängerführung bzw. -querung an der LZA nötig',t:'check',w:a=>!a.rpx&&((needsReg(a)&&a.reg==='lza')||(a.ort==='B'&&a.dauer==='lang'&&a.bereich==='fahrbahn'&&a.fbtyp==='zwei'&&a.mass==='einmuendung'))},
  {k:'tempo',l:'Geschwindigkeitsbeschränkung (Z 274 unter Z 123)',o:()=>[['','keine'],['10','10 km/h'],['20','20 km/h'],['30','30 km/h'],['40','40 km/h']],w:a=>a.ort==='B'&&a.dauer==='lang'},
- {k:'twoWay',l:'Gegenverkehr vorhanden (Zeichen auch für die Gegenrichtung)',t:'check',w:a=>a.ort!=='D'}
+ {k:'twoWay',l:'Gegenverkehr vorhanden (Zeichen auch für die Gegenrichtung)',t:'check',w:a=>a.ort!=='D'&&!kreisArt(a)}
 ];
+const kreisArt=a=>a.ort==='D'?undefined:RPX(decide(a).plan).kr;
 function rest(a){return (+a.fb||0)-(+a.ab||0)}
 function needsReg(a){return a.ort==='B'&&!a.rpx&&a.dauer==='lang'&&a.bereich==='fahrbahn'&&a.fbtyp==='zwei'&&a.mass==='auto'&&rest(a)<MIN.B.beg.min}
 /* Drei- und vierstreifige Regelpläne brauchen die ganze Fahrbahnbreite: passend vorbelegen, beim Wechsel zurück die alte Breite einsetzen */
@@ -1780,7 +1789,8 @@ function decide(a){
   case 'mitte':r.plan='B I/7';break;
   case 'beidseitig':r.plan='B I/8';planRest();break;
   case 'einmuendung':r.plan=a.fuss?'B I/19':'B I/18';r.lza=true;planRest();break;
-  case 'kreisel':r.plan='B I/16';r.alt='B I/17';r.hints.push('B I/16 und B I/17 sind zwei Varianten für Kreisverkehre – Auswahl am Original-Regelplan treffen.');break;
+  case 'kreisel':r.plan='B I/16';planRest();break;
+  case 'kreisel_voll':r.plan='B I/17';planRest();break;
   default:
    if(rs>=MIN.B.beg.min){r.plan='B I/3';r.why.push(`Restfahrbahn ${nf(rs)} m ≥ 5,70 m → Begegnungsverkehr bleibt möglich (Fahrstreifen ≥ 3,00 m).`);chk(rs,M.beg)}
    else{r.why.push(`Restfahrbahn ${nf(rs)} m < 5,70 m → halbseitige Sperrung mit Regelung des Wechselverkehrs.`);chk(rs,M.wech);
@@ -1815,12 +1825,12 @@ function renderAssistResult(){
  for(const t of r.hints)h+=`<div class="note">${esc(t)}</div>`;
  if(r.gen){
   const land=r.gen==='land';
-  h+=`<h3 style="margin-top:14px">Auf die Karte zeichnen</h3><div class="frm">${r.gen!=='voll'&&!land?`<label>Abstand Z 123 vor dem Bezugspunkt (m)<input type="number" id="g-dz" min="0" step="1" value="${a.dz??''}"></label>`:''}${X.nm?'':`<label class="ck"><input type="checkbox" id="g-mir" ${a.mirror?'checked':''}> Arbeitsstelle am linken Rand (Zeichnung spiegeln)</label>`}</div><p class="small">${r.gen==='gehweg'||r.gen==='aussen'?'Klicke entlang des Bordsteins in Fahrtrichtung des angrenzenden Fahrstreifens; der Gehweg liegt rechts davon.':'Klicke entlang des Fahrbahnrands in Fahrtrichtung des angrenzenden Fahrstreifens, vom Beginn bis zum Ende des Arbeitsbereichs; '+(X.f==='seitenstreifen'?'der Seitenstreifen mit der Arbeitsstelle liegt rechts davon.':'die Arbeitsstelle liegt links davon in der Fahrbahn.')}${land?' Die Zeichen werden in 100-m-Schritten bis 400 m vor dem Bezugspunkt gesetzt – den Kartenausschnitt dafür groß genug wählen.':''}</p>`;
+  h+=`<h3 style="margin-top:14px">Auf die Karte zeichnen</h3><div class="frm">${r.gen!=='voll'&&!land&&!(X.kr&&X.ch)?`<label>Abstand Z 123 vor dem Bezugspunkt (m)<input type="number" id="g-dz" min="0" step="1" value="${a.dz??''}"></label>`:''}${X.nm?'':`<label class="ck"><input type="checkbox" id="g-mir" ${a.mirror?'checked':''}> Arbeitsstelle am linken Rand (Zeichnung spiegeln)</label>`}</div><p class="small">${X.kr?`Nacheinander klicken: Mitte der Mittelinsel, ihren Rand, den Außenrand der Kreisfahrbahn, ${X.kr==='insel'?'Beginn und Ende des Arbeitsbereichs, dann jede Zufahrt':'dann jede Zufahrt, zuerst die '+(X.kr==='rand'?'mit der Arbeitsstelle':'gesperrte')}. Die Karte zeigt bei jedem Schritt an, was als Nächstes zu klicken ist.`:r.gen==='gehweg'||r.gen==='aussen'?'Klicke entlang des Bordsteins in Fahrtrichtung des angrenzenden Fahrstreifens; der Gehweg liegt rechts davon.':'Klicke entlang des Fahrbahnrands in Fahrtrichtung des angrenzenden Fahrstreifens, vom Beginn bis zum Ende des Arbeitsbereichs; '+(X.f==='seitenstreifen'?'der Seitenstreifen mit der Arbeitsstelle liegt rechts davon.':'die Arbeitsstelle liegt links davon in der Fahrbahn.')}${land?' Die Zeichen werden in 100-m-Schritten bis 400 m vor dem Bezugspunkt gesetzt – den Kartenausschnitt dafür groß genug wählen.':''}</p>`;
  }
  h+=`<div class="btns">${r.gen?'<button class="btn y" id="a-gen">Auf Karte aufziehen</button>':'<button class="btn" id="a-draw">Selbst zeichnen</button>'}<button class="btn" id="a-ant">In Antrag übernehmen</button></div>`;
  h+=`<p class="small">Vorschlag nach der Regelplan-Systematik der RSA 21. Regelpläne zeigen Standardfälle und sind an die Örtlichkeit anzupassen (Teil A 1.5 Abs. 3); die Eignung prüft die Straßenverkehrsbehörde.</p></div></div>`;
  el.innerHTML=h;
- if(X.nm)a.mirror=false;const gb=$('#a-gen');if(gb)gb.onclick=()=>{setTool('gen');if(innerWidth<860)$('#map').scrollIntoView({behavior:'smooth'})};
+ if(X.nm)a.mirror=false;const gb=$('#a-gen');if(gb)gb.onclick=()=>{setTool(X.kr?'kreis':'gen');if(innerWidth<860)$('#map').scrollIntoView({behavior:'smooth'})};
  const db=$('#a-draw');if(db)db.onclick=()=>showTab('draw');
  const gd=$('#g-dz');if(gd)gd.onchange=e=>{a.dz=+e.target.value||0;autosave()};
  const gm=$('#g-mir');if(gm)gm.onchange=e=>{a.mirror=e.target.checked;autosave()};
@@ -2055,7 +2065,7 @@ const RPZ={
 };
 /* ---------- Generator: Regelplan auf die Karte ---------- */
 function generate(pts){
- const a=PR.assist,r=lastRes||decide(a);const fam=r.gen;if(!fam){toast('Für diesen Regelplan bitte selbst zeichnen');return}
+ const a=PR.assist,r=lastRes||decide(a);const fam=r.gen;if(fam==='kreis'){generateKreis(pts);return}if(!fam){toast('Für diesen Regelplan bitte selbst zeichnen');return}
  const {o:or,p}=local(pts);const c=cumLen(p);const L=c.at(-1);if(L<2){toast('Arbeitsstelle zu kurz');return}
  const nicht=rpzHindernis(r.plan,a);if(nicht){toast(nicht);return}
  snap();
@@ -2375,6 +2385,169 @@ async function pdfUmleitung(doc,T,wrap,sh=planSheets().find(s=>s.art==='umleitun
   doc.setDrawColor(20);doc.setLineWidth(.2);doc.setFillColor(247,181,0);doc.circle(X+2.5,y+h/2-.7,2.3,'FD');doc.setFont(F,'bold');doc.setFontSize(7);T(String(i+1),X+2.5,y+h/2+.2,{align:'center'});doc.setFont(F,'normal');doc.setFontSize(fs);
   doc.addImage(img.url,'PNG',X+12-iw/2,y,iw,ih);T(t,X+20,y+2.6);y+=h;doc.setDrawColor(215);doc.line(X,y-.7,X+W,y-.7);y+=.6}
  doc.setDrawColor(20);return note;
+}
+/* ---------- Regelpläne mit Kreisverkehr (RP-Zusatz kr) ----------
+   kr = 'rand'  Ausfahrt einer Zufahrt und Außenrand der Kreisfahrbahn gesperrt: B I/16, C I/12
+   kr = 'voll'  eine Zufahrt voll gesperrt, Wechselverkehr auf der anderen Seite der Mittelinsel: B I/17, C I/13
+   kr = 'insel' Arbeitsstelle kürzerer Dauer am Rand der Mittelinsel: B IV/4, C II/8
+   Eingabe auf der Karte: Mitte, Rand der Mittelinsel, Außenrand der Kreisfahrbahn, bei 'insel' Beginn und Ende des Arbeitsbereichs, dann je ein Punkt auf der Achse der Zufahrten.
+   Koordinaten: b = Richtung in Radiant (Nord = 0, im Uhrzeigersinn). Je Zufahrt t = Meter ab Kreismitte, q = Meter quer, positiv auf der Seite der Ausfahrt. */
+const KREIS_AUSRUNDUNG=10; // Eckausrundung zwischen Kreis und Zufahrt (m), wird bei engen Zufahrten verkleinert
+const kreisVor=plan=>RPX(plan).kr==='insel'?5:3; // Klicks vor der ersten Zufahrt
+const kreisMin=plan=>kreisVor(plan)+3;
+const kreisPlan=()=>(lastRes||decide(PR.assist)).plan;
+function kreisSchritt(plan,n){
+ const kr=RPX(plan).kr,v=kreisVor(plan),fertig=n>=kreisMin(plan)?' Doppelklick oder Enter beendet.':'';
+ if(n===0)return 'Mitte der Mittelinsel klicken.';
+ if(n===1)return 'Rand der Mittelinsel klicken.';
+ if(n===2)return 'Äußeren Rand der Kreisfahrbahn klicken.';
+ if(kr==='insel'&&n<5)return n===3?'Beginn des Arbeitsbereichs an der Mittelinsel klicken (in Fahrtrichtung, also gegen den Uhrzeigersinn).':'Ende des Arbeitsbereichs an der Mittelinsel klicken.';
+ if(kr==='insel')return `${n-v+1}. Zufahrt: Mitte der Fahrbahn neben der Verkehrsinsel klicken.${fertig}`;
+ if(n===v)return kr==='rand'?'Zufahrt mit der Arbeitsstelle: auf der Fahrbahnmitte klicken, wo der Arbeitsbereich außen endet.':'Gesperrte Zufahrt: auf der Fahrbahnmitte klicken, wo die Querabsperrung stehen soll.';
+ return (kr==='rand'?`${n-v+1}. Zufahrt: auf der Fahrbahnmitte klicken, wo die Haltlinie liegen soll.`:`${n-v+1}. Zufahrt: auf der Fahrbahnmitte klicken. Bei den beiden Nachbarn der gesperrten Zufahrt dort, wo die Längsabsperrung endet, sonst an der Haltlinie.`)+fertig;
+}
+function drawKreisDraft(cur){
+ const plan=kreisPlan(),v=kreisVor(plan),pts=cur?[...draft,[cur.lat,cur.lng]]:draft,o=pts[0],st={color:'#0a6fd6',weight:2.5,dashArray:'6 6',interactive:false};
+ const kreis=r=>L.polygon(Array.from({length:72},(_,i)=>toLL([r*Math.sin(i*5*D2R),r*Math.cos(i*5*D2R)],o)),{...st,fill:false}).addTo(draftLayer);
+ pts.slice(1,3).forEach(q=>kreis(dist(o,q)));
+ pts.slice(3).forEach((q,i)=>L.polyline([o,q],{...st,color:i+3===v?'#c1121c':'#0a6fd6'}).addTo(draftLayer));
+ draft.forEach(q=>L.circleMarker(q,{radius:4,color:'#0a6fd6',fillColor:'#fff',fillOpacity:1,weight:2,interactive:false}).addTo(draftLayer));
+ $('#hint-t').textContent=kreisSchritt(plan,draft.length)+(cur&&draft.length<3?` Radius: ${nf(dist(o,pts.at(-1)),1)} m`:'');
+}
+/* Maße aus den geklickten Punkten; bei unbrauchbarer Eingabe {f: Begründung} */
+function kreisMasse(plan,a,pts){
+ const X=RPX(plan),v=kreisVor(plan),o=pts[0],p=pts.map(q=>xy(q,o)),B=plan[0]==='B',tau=2*Math.PI;
+ if(pts.length<kreisMin(plan))return {f:'Bitte mindestens drei Zufahrten anklicken.'};
+ const ri=vlen(p[1]),ra=vlen(p[2]),rb=ra-ri,fb=+a.fb||0,ab=+a.ab||0,kb=+a.kb||0,winkel=q=>(Math.atan2(q[0],q[1])+tau)%tau;
+ if(ri<1||rb<3)return {f:`Mittelinsel und Außenrand passen nicht zusammen: Die Kreisfahrbahn wäre ${nf(Math.max(0,rb),1)} m breit.`};
+ if(ra>80)return {f:'Der Außenrand liegt mehr als 80 m von der Mitte entfernt. Bitte die Punkte prüfen.'};
+ if(fb<5||fb/2>ra*.8)return {f:`Fahrbahnbreite der Zufahrten von ${nf(fb)} m passt nicht zu diesem Kreisverkehr.`};
+ if(X.kr!=='insel'&&!(ab>0&&ab<fb-1))return {f:'Gesperrte Breite der Zufahrt bitte größer als 0 und kleiner als die Fahrbahnbreite eintragen.'};
+ if(X.kr!=='voll'&&!(kb>=.5&&kb<rb-1))return {f:`Gesperrte Breite auf der Kreisfahrbahn passt nicht: Die Kreisfahrbahn ist ${nf(rb,1)} m breit.`};
+ const roh=p.slice(v).filter((q,i,l)=>!i||vlen(sub(q,l[i-1]))>1).map((q,i)=>({b:winkel(q),t:vlen(q),nr:i}));
+ if(roh.length<3)return {f:'Bitte mindestens drei Zufahrten anklicken.'};
+ if(roh.some(z=>z.t<ra))return {f:'Die Zufahrten bitte außerhalb der Kreisfahrbahn anklicken.'};
+ const b0=roh[0].b,Z=roh.sort((x,y)=>(x.b-b0+tau)%tau-(y.b-b0+tau)%tau),n=Z.length; // im Uhrzeigersinn ab der ersten Zufahrt
+ // Ecke i liegt zwischen Zufahrt i und der nächsten im Uhrzeigersinn: Ausrundung e, Tangentenpunkte t (auf der Zufahrt) und d (Winkel auf dem Kreis)
+ const E=Z.map((z,i)=>{const w=(Z[(i+1)%n].b-z.b+tau)%tau||tau;
+  for(let e=KREIS_AUSRUNDUNG;e>=2;e-=.5){const m=fb/2+e,t=Math.sqrt((ra+e)**2-m*m),d=Math.atan2(m,t);if(2*d<w*.95)return {e,t,d,w,m}}return null});
+ if(E.some(x=>!x))return {f:'Zwei Zufahrten liegen zu dicht nebeneinander.'};
+ Z.forEach((z,i)=>z.tk=Math.max(E[i].t,E[(i-1+n)%n].t)); // ab hier verlaufen beide Fahrbahnränder gerade
+ const von=v===5?winkel(p[3]):0,bis=v===5?winkel(p[4]):0;
+ if(v===5&&(von-bis+tau)%tau+12*kb/(2*ri+kb)>tau*.97)return {f:'Der Arbeitsbereich reicht fast um die ganze Mittelinsel. Bitte zuerst den Beginn, dann das Ende gegen den Uhrzeigersinn klicken.'};
+ return {o,B,X,ri,ra,rb,fb,ab,kb,Z,E,n,von,bis};
+}
+function generateKreis(pts){
+ const a=PR.assist,r=lastRes||decide(a),plan=r.plan,K=kreisMasse(plan,a,pts);if(K.f){toast(K.f);return false}
+ snap();
+ const {o,B,X,ri,ra,rb,fb,ab,kb,Z,E,n}=K,tau=2*Math.PI,h2=fb/2,rp=RP[plan],bakMax=rp[2],gw=Math.max(.5,+a.gw||2.5),off=B?.8:1.9,grp=uid(),out=[],hin=[];
+ const dz=Math.max(0,+a.dz||(rp[1][0]+rp[1][1])/2),grad=b=>Math.round(((b/D2R)%360+360)%360)%360,dl=m=>'−'+nf(m,0)+' m';
+ const neu=x=>out.push(Object.assign(x,{id:uid(),grp})),LL=q=>toLL(q,o),LLs=l=>l.map(LL);
+ const pol=(b,rad)=>[rad*Math.sin(b),rad*Math.cos(b)];
+ const P=(z,t,q)=>add(pol(z.b,t),pol(z.b+Math.PI/2,q));
+ const bogen=(b0,b1,rad)=>{const m=Math.max(2,Math.ceil(Math.abs(b1-b0)/(4*D2R)));return Array.from({length:m+1},(_,i)=>pol(b0+(b1-b0)*i/m,rad))};
+ const naechste=i=>(i+1)%n,vorige=i=>(i-1+n)%n;
+ /* Fahrbahnrand der Ecke i im Abstand s nach außen, von Zufahrt i bei t0 im Uhrzeigersinn bis zur nächsten Zufahrt bei t1 */
+ const halb=(z,c,sg,s,t)=>{const cm=P(z,c.t,sg*c.m),e=Math.max(.3,c.e-s),w0=z.b-sg*Math.PI/2,w1=z.b+sg*c.d+Math.PI,dw=((w1-w0)%tau+3*Math.PI)%tau-Math.PI;
+  return [...(t>c.t+.05?[P(z,t,sg*(h2+s))]:[]),...Array.from({length:7},(_,k)=>add(cm,pol(w0+dw*k/6,e)))]};
+ const rand=(i,s,t0,t1)=>{const c=E[i],z=Z[i];return [...halb(z,c,1,s,t0),...bogen(z.b+c.d,z.b+c.w-c.d,ra+s).slice(1,-1),...halb(Z[naechste(i)],c,-1,s,t1).reverse()]};
+ const flaeche=(p,kind='arbeit',label='Arbeitsbereich')=>neu({type:'area',kind,label,pts:LLs(p)});
+ // oA/oE: Bake am Anfang bzw. Ende weglassen, weil dort schon die der anschließenden Reihe steht
+ const reihe=(p,kind,max,lamps,oA,oE)=>{const c=cumLen(p),len=c.at(-1),m=Math.max(1,Math.ceil(len/max-1e-9)),s0=oA?len/m:0,s1=oE?len-len/m:len;if(s1<=s0)return;
+  neu({type:'baken',kind,max:oA||oE?Math.min(max,len/m+1e-4):max,lamps:kind.startsWith('610')?'keine':lamps,pts:LLs([along(p,c,s0)[0],...p.filter((_,i)=>c[i]>s0+1e-6&&c[i]<s1-1e-6),along(p,c,s1)[0]])})};
+ const gitter=p=>neu({type:'schranke',kind:'gitter',h:100,elem:2,lamps:'gelb',nl:'auto',sp:9,pts:LLs(p)});
+ const quer=(p,x)=>neu(Object.assign({type:'schranke',kind:B?'gitter':'fb',h:B?100:250,elem:2,lamps:'gelb',nl:'auto',sp:1,lmin:3,q:1,pts:LLs(p)},x));
+ const mark=(p,style='voll')=>neu({type:'mark',style,pts:LLs(p)});
+ const mass=(cat,p,q)=>neu({type:'dim',cat,pts:LLs([p,q])}),text=(t,q)=>neu({type:'text',text:t,size:2.5,ll:LL(q)});
+ const zeichen=(code,v,q,rot,x)=>neu(Object.assign({type:'sign',code,v,st:'neu',ll:LL(q),rot:grad(rot),size:2},x));
+ const ampel=(q,rot,label)=>neu({type:'lsa',ll:LL(q),rot:grad(rot),label:label||''});
+ // Länge und Bakenzahl der spitzwinkligen Querabsperrung auf d Metern Breite: Teil B längs 1,5 m, quer höchstens 1 m; Teil C 1:3, quer höchstens 0,6 m
+ const keil=d=>{const m=B?Math.max(3,Math.ceil(d-1e-6)+1):Math.max(3,Math.ceil(d/.6-1e-6)+1);return {m,len:B?(m-1)*1.5:3*d}};
+ const keilReihe=(p,m,kind,oA,oE)=>reihe(p,kind,cumLen(p).at(-1)/(m-1)+1e-6,'jede',oA,oE);
+ const re='605-10',dop='605-40',buchst='ABCDEFGHIJKLMNOP';
+ let ampeln=0,verschoben=false;
+ const mind=(t,min)=>{if(t<min-.05)verschoben=true;return Math.max(t,min)};
+ /* Zufahrt z: Bezugspunkt bei t0 (0 m), Haltlinie bei th, davor die Zeichenfolge */
+ const zufahrt=(z,t0,th)=>{
+  const s=-(h2+off),rot=z.b+Math.PI,bp=LL(P(z,t0,-h2));
+  if(th!=null){
+   mark([P(z,th,-h2),P(z,th,0)],'halt');ampel(P(z,th-3,s),rot,'Signalgeber '+buchst[ampeln++%16]);
+   if(B){ampel(P(z,th-3,z.arbeit?h2+off:0),rot);for(const d of [1.5,4.5])mark([P(z,th-d,-h2),P(z,th-d,h2)],'leit');text('Fußgängerfurt mit Signalgebern',P(z,th-3,h2+gw+1.5+6*Math.abs(Math.cos(z.b))))}
+   if(th-t0>1)text('Haltlinie '+dl(th-t0),P(z,th,s-3.5));
+  }
+  text('0 m',P(z,t0,s-(B?gw:1.5)));
+  const zz=a.tempo&&B&&!X.k?[{code:'274',v:'-'+a.tempo}]:[];
+  for(const [d0,code,v,z2] of X.ch||[['dz','123','']]){const d=d0==='dz'?dz:d0;
+   zeichen(code,v,P(z,t0+d,s),rot,{zz:[...(d0==='dz'?zz:[]),...(z2||[]).map(x=>Object.assign({v:''},x))],dl:dl(d),bp})}
+  if(zz.length)zeichen('278','-'+a.tempo,P(z,t0+5,h2+off),z.b,{dl:'+5 m'});
+ };
+ if(X.kr==='insel'){
+  /* Arbeitsbereich im Kreis entlang der Mittelinsel, gegen den Uhrzeigersinn von K.von bis K.bis */
+  const rl=ri+kb,w=(K.von-K.bis+tau)%tau,v=3*kb/((ri+rl)/2),e0=K.von,e1=K.von-w;
+  const zug=(b0,r0,b1,r1)=>Array.from({length:9},(_,k)=>pol(b0+(b1-b0)*k/8,r0+(r1-r0)*k/8)),mx=Math.min(bakMax,Math.hypot(3*kb,kb)/2);
+  flaeche([...bogen(e0,e1,rl-.2),...bogen(e1,e0,ri)]);
+  reihe(zug(e0+v,ri,e0,rl),'610-41',mx,'keine',false,true);reihe(bogen(e0,e1,rl),'610-41',bakMax,'keine');reihe(zug(e1,rl,e1-v,ri),'610-41',mx,'keine',true,false);
+  const m=(e0+e1)/2;mass('kreis',pol(m,rl),pol(m,ra));
+  for(const z of Z)zufahrt(z,z.tk,null);
+ }else if(X.kr==='rand'){
+  const z=Z[0],zn=Z[1],c=E[0],q1=h2-ab,rl=ra-kb,T=mind(z.t,z.tk+3),t0=Math.sqrt(rl*rl-q1*q1),w0=Math.asin(q1/rl),wk=c.w-c.d;
+  let k=keil(kb),w1=wk-k.len/((ra+rl)/2);
+  if(w1<w0+2*D2R){w1=w0+2*D2R;hin.push('Die Querabsperrung auf der Kreisfahrbahn ist kürzer als im Regelplan, der Platz zwischen den Zufahrten reicht nicht.')}
+  const verz=(d,b0=z.b)=>Array.from({length:7},(_,j)=>pol(b0+wk+(w1-wk)*j/6,ra-kb*j/6+d*Math.min(1,j/2)));
+  flaeche([P(z,T,q1+INNEN),P(z,Math.sqrt((rl+INNEN)**2-(q1+INNEN)**2),q1+INNEN),...bogen(z.b+Math.asin((q1+INNEN)/(rl+INNEN)),z.b+w1,rl+INNEN),...verz(INNEN).slice(0,-1).reverse(),...rand(0,0,T,c.t).filter(q=>{const w=(Math.atan2(q[0],q[1])-z.b+2*tau)%tau;return w<wk-.001||w>tau/2}).reverse()]);
+  z.arbeit=true;
+  reihe([P(z,T,q1),P(z,t0,q1)],dop,bakMax,'enden');
+  reihe(bogen(z.b+w1,z.b+w0,rl),re,5,'keine',true,true);
+  keilReihe(verz(0),k.m,re);
+  quer([P(z,T,q1+INNEN),P(z,T,h2)]);
+  if(B){
+   gitter(rand(0,.3,T,c.t).filter(q=>{const w=(Math.atan2(q[0],q[1])-z.b+2*tau)%tau;return w<wk||w>tau/2}));gitter(rand(n-1,.3,E[n-1].t,T));
+   mass('geh',P(z,T-2,h2+.3),P(z,T-2,h2+gw));mass('geh',P(z,T-2,-h2-.3),P(z,T-2,-h2-gw));
+  }else mark([P(z,T,q1-.3),P(z,Math.sqrt((rl-.3)**2-(q1-.3)**2),q1-.3),...bogen(z.b+Math.asin((q1-.3)/(rl-.3)),z.b+w1,rl-.3).slice(1),...verz(-.3).slice(1,-1).reverse(),...halb(zn,c,-1,-.15,zn.tk).reverse().slice(1)]);
+  mass('wech',P(z,(T+t0)/2,q1),P(z,(T+t0)/2,-h2));const wm=z.b+(w0+w1)/2;mass('kreis',pol(wm,rl),pol(wm,ri));
+  zufahrt(z,T,T+(B?25:20));
+  for(const y of Z.slice(1)){const th=mind(y.t,B?Math.max(y.tk,ra+5):Math.max(y.tk,ra+2));zufahrt(y,th,th)}
+ }else{
+  /* E = gesperrte Zufahrt, N = Nachbar gegen, S = Nachbar im Uhrzeigersinn; N und S sind auf der Seite von E gesperrt */
+  const G=Z[0],N=Z[n-1],S=Z[1],q1=h2-ab,x1=Math.min(q1,ri*.95),x0=Math.max(x1,-ri*.95),k=keil(ab),TG=mind(G.t,G.tk),TN=mind(N.t,N.tk),TS=mind(S.t,S.tk),tl=k.len;
+  const bN=N.b+Math.asin(x0/ri),bS0=S.b-Math.asin(x0/ri),w=(bN-bS0+2*tau)%tau,ti=Math.sqrt(ri*ri-x0*x0),aussen=B?gw:0;
+  const linie=[P(N,TN,q1),P(N,ra,q1),...bogen(bN,bN-w,ri),P(S,ra,-q1),P(S,TS,-q1)],tS=Math.min(TS,E[0].t);
+  const innen=[P(N,TN,q1+INNEN),P(N,ra,q1+INNEN),...bogen(bN,bN-w,ri-INNEN),P(S,ra,-q1-INNEN),P(S,tS,-q1-INNEN)];
+  flaeche([...innen,...rand(0,0,TG,tS).reverse(),...(B?[P(G,TG,-h2-gw)]:[]),...rand(n-1,aussen,TN,TG).reverse()]);
+  reihe(linie,dop,bakMax,'jede');
+  // Abschluss an der oberen Zufahrt: Teil B spitzwinklig mit Leitbaken, Teil C Absperrschranke
+  if(B)keilReihe([P(N,TN,q1),P(N,TN+tl,h2)],k.m,dop,true,false);else quer([P(N,TN,q1+INNEN),P(N,TN,h2)]);
+  keilReihe([P(S,TS+tl,-h2),P(S,TS,-q1)],k.m,re,false,true);
+  const rot={lamps:'rot',lmin:5};
+  quer([P(G,TG,-h2),P(G,TG,h2)],rot);zeichen('250','',P(G,TG+1.5,-h2/2),G.b+Math.PI);
+  quer([P(S,ti+.5,-q1-INNEN-.4),P(S,ra-.2,-q1-INNEN-.4)],rot);zeichen('250','',P(S,(ti+ra)/2,-q1-INNEN-2),S.b-Math.PI/2);
+  let t0N,hN,hS;
+  if(B){
+   t0N=TN+tl;hN=t0N+25;hS=TS+tl+6;N.arbeit=S.arbeit=true;
+   for(const [z,t,sg,v] of [[N,t0N,1,'-22'],[G,TG,-1,'-12']]){quer([P(z,t,sg*h2),P(z,t,sg*(h2+gw))],{lmin:2});zeichen('1000'+v,'',P(z,t+.6,sg*(h2+gw/2)),z.b+Math.PI)}
+   gitter(rand(0,.3,TG,TS+tl));
+   if(n===3)gitter(rand(1,.3,TS+tl,t0N));else{gitter(rand(n-2,.3,E[n-2].t,t0N));gitter(rand(1,.3,TS+tl,E[1].t))}
+   for(const [z,t,sg] of [[N,TN,-1],[S,TS,1]])mass('geh',P(z,t,sg*(h2+.3)),P(z,t,sg*(h2+gw)));
+   const m=G.b+E[0].w/2;mass('geh',pol(m,ra+.3),pol(m,ra+gw));
+   zeichen('357','-51',P(G,TG+10,-h2-off),G.b+Math.PI);
+  }else{
+   t0N=hN=TN+20;hS=TS+tl+3;
+   quer([P(G,TG+5,-h2),P(G,TG+5,0)]);reihe([P(G,TG+5,.3),P(G,TG+3,.3)],re,2,'jede');zeichen('357','',P(G,TG+7,-h2-off),G.b+Math.PI);
+  }
+  hin.push('Z 357 an die letzte vorgelagerte Kreuzung der gesperrten Zufahrt versetzen.');
+  mass('wech',P(N,(TN+N.tk)/2,q1),P(N,(TN+N.tk)/2,-h2));mass('wech',P(S,(TS+S.tk)/2,-q1),P(S,(TS+S.tk)/2,h2));
+  const m=bN-w/2;mass('kreis',pol(m,ri),pol(m,ra));
+  zufahrt(N,t0N,hN);zufahrt(S,hS,hS);
+  const frei=Z.slice(2,-1);
+  for(const z of frei){const th=mind(z.t,B?Math.max(z.tk,ra+5):Math.max(z.tk,ra+2));zufahrt(z,th,th);if(frei.length===1)zeichen('214','-30',halb(z,E[Z.indexOf(z)-1],-1,off+.4,0)[3],z.b+Math.PI)}
+  if(frei.length>1)hin.push('Vorgeschriebene Fahrtrichtungen an den offenen Zufahrten selbst ergänzen.');
+ }
+ if(verschoben)hin.push('Einzelne Punkte lagen zu nah am Kreis und wurden auf der Zufahrt nach außen gerückt.');
+ hin.push('Befahrbarkeit mit Schleppkurven prüfen.');
+ PR.objects.push(...out);selId=null;refresh();
+ try{map.fitBounds(L.latLngBounds(out.flatMap(x=>x.type==='sign'?[]:x.pts||[x.ll])).pad(.15),{maxZoom:20.5})}catch(_){}
+ toast(`${out.length} Objekte nach ${plan} erzeugt – Lage und Abstände vor Ort prüfen. ${hin.join(' ')}`);
+ return true;
 }
 /* ---------- Prüfung ---------- */
 const AREQ=[['firma','Antragsteller (Firma)'],['v_name','Verantwortliche Person Verkehrssicherung'],['v_tel','Telefon der verantwortlichen Person'],['v_mvas','Datum MVAS-Nachweis'],['str','Straße'],['von','Beginn'],['bis','Ende'],['art','Art der Arbeiten'],['verf','Planverfasser']];
@@ -2929,7 +3102,7 @@ $('#x-center').onclick=()=>{const c=map.getCenter();snap();PR.print.c=[c.lat,c.l
 $('#x-fit').onclick=()=>{snap();PR.print.c=null;rahmenAn();const f=planSheets().map(frameOf);map.fitBounds(L.latLngBounds(f.flatMap(x=>[x.nw,x.se])).pad(.05))};
 $('#x-pdf').onclick=()=>exportPDF();
 $('#b-help').onclick=()=>modal(`<h2>Hilfe</h2>
-<h3>So geht's</h3><ul><li><b>Assistent:</b> Arbeitsstelle beschreiben, „Auf Karte aufziehen“ wählen und in Fahrtrichtung am Fahrbahnrand (bzw. Bordstein) entlang klicken.</li><li><b>Zeichnen:</b> Werkzeug links auf der Karte wählen. Doppelklick oder Enter beendet eine Linie, Esc bricht ab. Der Fuß eines Zeichens zeigt zum ankommenden Verkehr (Umklappregel).</li><li><b>Auswählen:</b> Umschalt + Klick nimmt Objekte dazu, Umschalt + Ziehen markiert mit einem Rahmen, Alt + Klick wählt die ganze Gruppe.</li><li><b>Ausgabe:</b> Passt nicht alles auf den Detailplan, kommt automatisch ein Übersichtsplan dazu.</li><li><b>Speichern:</b> Projekte bleiben in diesem Browser. „Als Projektdatei speichern“ legt eine Datei zum Weitergeben oder Sichern an.</li></ul>
+<h3>So geht's</h3><ul><li><b>Assistent:</b> Arbeitsstelle beschreiben, „Auf Karte aufziehen“ wählen und in Fahrtrichtung am Fahrbahnrand (bzw. Bordstein) entlang klicken. Bei Kreisverkehren nennt die Karte jeden Schritt: Mitte, Radien, Zufahrten.</li><li><b>Zeichnen:</b> Werkzeug links auf der Karte wählen. Doppelklick oder Enter beendet eine Linie, Esc bricht ab. Der Fuß eines Zeichens zeigt zum ankommenden Verkehr (Umklappregel).</li><li><b>Auswählen:</b> Umschalt + Klick nimmt Objekte dazu, Umschalt + Ziehen markiert mit einem Rahmen, Alt + Klick wählt die ganze Gruppe.</li><li><b>Ausgabe:</b> Passt nicht alles auf den Detailplan, kommt automatisch ein Übersichtsplan dazu.</li><li><b>Speichern:</b> Projekte bleiben in diesem Browser. „Als Projektdatei speichern“ legt eine Datei zum Weitergeben oder Sichern an.</li></ul>
 <h3>Tasten</h3><table><tbody>${[['V S A B K Q U M T','Werkzeuge: Auswählen, Straße, Arbeitsbereich, Leitbaken, Leitkegel, Schranke, Umleitung, Bemaßen, Text'],['R / Umschalt + R','Zeichen um 15° drehen'],['Pfeiltasten','0,1 m verschieben, mit Umschalt 1 m'],['Strg + C / X / V','Kopieren, Ausschneiden, Einfügen (auch in ein anderes Projekt)'],['Strg + D, Strg + A','Duplizieren, alles auswählen'],['Strg + Z / Y','Rückgängig, Wiederholen'],['Strg + S','Projektdatei speichern'],['Entf','Löschen']].map(([a,b])=>`<tr><td style="white-space:nowrap"><b>${a}</b></td><td>${b}</td></tr>`).join('')}</tbody></table>
 <h3>Wichtige Hinweise</h3><p>Planungshilfe ohne Gewähr. Maßgeblich sind StVO, VwV-StVO und die RSA 21 im Original (FGSV-Verlag) sowie Landeserlasse. Regelpläne sind Standardfälle und an die Örtlichkeit anzupassen; die Anordnung trifft die Straßenverkehrsbehörde. Die verantwortliche Person braucht Fachkenntnisse nach MVAS. Arbeitsschutz (ASR A5.2) ist nicht Gegenstand der RSA. Verkehrszeichen: amtliche Abbildungen der BASt (Verkehrszeichenkatalog 2017); sie unterliegen keinem Urheberrechtsschutz. Zeichen mit gestricheltem Rahmen in der Bibliothek sind vorläufige Ersatzdarstellungen, bis die BASt-Abbildung geladen ist. Plansymbole für Leitbaken, Absperrschranken usw. sind schematisch.</p>
 <h3>Quellen</h3><ul>
