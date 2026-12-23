@@ -1,4 +1,15 @@
 export default {
+  async 'jedes Zeichenwerkzeug legt mit Klicks auf die Karte sein Objekt an'({seite, gleich}) {
+    const p = await seite(), fehler = []; p.on('pageerror', e => fehler.push(e.message)); await p.app("modalEnd&&modalEnd(null);PR.objects=[];refresh();map.setView([53.55,10],18,{animate:false})");
+    const m = await p.app("(()=>{const r=map.getContainer().getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]})()"), art = {};
+    for (const [t, n] of [["{id:'sign',code:'123'}", 1], ["'lsa'", 1], ["'text'", 1], ["'road'", 2], ["'area'", 3], ["'notweg'", 3], ["'baken'", 2], ["'kegel'", 2], ["'schranke'", 2], ["'gitter'", 2], ["'mark'", 2], ["'dim'", 2], ["'route'", 3]]) {
+      await p.app(`PR.objects=[];refresh();setTool(${t})`);
+      for (const [x, y] of [[-120, 60], [120, 60], [120, -90]].slice(0, n)) { await p.mouse.click(m[0] + x, m[1] + y); await p.waitForTimeout(30); }
+      if (await p.app('draft.length')) await p.keyboard.press('Enter');
+      art[t] = await p.app("[PR.objects[0]?.type,selIds.has(PR.objects[0]?.id),PR.objects.length>1]");
+    }
+    gleich(fehler, []); gleich(Object.entries(art).filter(([, a]) => !a[0] || !a[1]), []); gleich([art["'route'"][2], await p.app('PR.antrag.umleitung')], [true, true], 'Umleitungszeichen');
+  },
   async 'Strecken stimmen mit UTM-Koordinaten überein'({seite, pruefe}) {
     // 100 m Ost und 100 m Nord in UTM 32N, Hamburg; Maßstabsfaktor der Abbildung dort rund 0,99965
     const p = await seite(); const d = await p.app("(()=>{const a=crsLL('utm32',565811,5933977);return [dist(a,crsLL('utm32',565911,5933977)),dist(a,crsLL('utm32',565811,5934077))]})()");

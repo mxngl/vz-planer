@@ -60,7 +60,7 @@ function placePoint(q){
  if(tool.id==='sign'){o={id:uid(),type:'sign',code:tool.code,v:tool.v!=null?tool.v:defV(tool.code),st:'neu',ll:q,rot:tool.rot||0,size:2};if(tool.code==='ZZ')o.text='Mo–Fr 7–17 h'}
  else if(tool.id==='lsa')o={id:uid(),type:'lsa',ll:q,rot:tool.rot||0,label:''};
  else o={id:uid(),type:'text',ll:q,text:'Text',size:3};
- PR.objects.push(o);if(id==='route'){setRouteSigns(o);PR.antrag.umleitung=true;renderAntrag()}waehle(o.id);refresh();
+ PR.objects.push(o);waehle(o.id);refresh();
 }
 async function finishDraft(){
  const pts=[];for(const q of draft){if(!pts.length||dist(pts.at(-1),q)>.05)pts.push(q)}
@@ -87,6 +87,7 @@ async function finishDraft(){
   case 'route':o=newRoute(pts);break;
   case 'dim':o={type:'dim',cat:'frei',pts};break;
  }
- o.id=uid();PR.objects.push(o);waehle(o.id);refresh();
+ o.id=uid();PR.objects.push(o);if(id==='route'){setRouteSigns(o);PR.antrag.umleitung=true;renderAntrag()}
+ waehle(o.id);refresh();
  if(id==='dim')toast('Kategorie der Restbreite im Eigenschaftenfeld wählen');
 }
