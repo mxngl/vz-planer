@@ -10,6 +10,6 @@
 | dxf-parser 1.1.2 (`public/vendor/dxf-parser`) | github.com/gdsestimating/dxf-parser | MIT, siehe `LICENSE.txt` |
 | Barlow Semi Condensed (`public/fonts`) | The Barlow Project Authors | SIL Open Font License 1.1, siehe `OFL.txt` |
 | Verkehrszeichen-Abbildungen (in `index.html` eingebettet) | BASt, Verkehrszeichenkatalog | Verkehrszeichen unterliegen laut BASt keinem Urheberrechtsschutz |
-| Kartendaten (zur Laufzeit) | basemap.de Web Vektor/Web Raster (BKG, CC BY 4.0), optional Luftbild Hamburg (LGV, Datenlizenz Deutschland – Namensnennung 2.0), optional OpenStreetMap (ODbL) | Quellenangabe in der Karte und im PDF |
+| Kartendaten (zur Laufzeit) | basemap.de Web Vektor/Web Raster (BKG, CC BY 4.0), optional Luftbild Hamburg (LGV, Datenlizenz Deutschland – Namensnennung 2.0), optional OpenStreetMap (ODbL); Adresssuche über Nominatim, © OpenStreetMap-Mitwirkende (ODbL) | Quellenangabe in der Karte und im PDF |
 
 Die Kenndaten der Regelpläne (Maße, Entfernungen, Zeichenfolgen) stammen aus den RSA 21 (FGSV 370, Ausgabe 2021). Planzeichnungen und Texte der RSA sind nicht enthalten.

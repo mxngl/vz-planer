@@ -1,4 +1,9 @@
 export default {
+  async 'Strecken stimmen mit UTM-Koordinaten überein'({seite, pruefe}) {
+    // 100 m Ost und 100 m Nord in UTM 32N, Hamburg; Maßstabsfaktor der Abbildung dort rund 0,99965
+    const p = await seite(); const d = await p.app("(()=>{const a=crsLL('utm32',565811,5933977);return [dist(a,crsLL('utm32',565911,5933977)),dist(a,crsLL('utm32',565811,5934077))]})()");
+    pruefe(d.every(x => Math.abs(x - 100.035) < .01), d.join(' / '));
+  },
   async 'Restbreite im Plan gleich Restbreite im Assistenten, gemessen bis zur Leitbake'({seite, gleich}) {
     const p = await seite(); await p.app('loadDemo()');
     gleich(await p.app("(()=>{const b=PR.objects.find(o=>o.type==='baken').pts,d=PR.objects.find(o=>o.type==='dim'&&o.cat==='wech').pts;return [+dist(d[0],d[1]).toFixed(2),+rest(PR.assist).toFixed(2),+Math.abs(xy(d[0],b[0])[1]).toFixed(2)]})()"), [4, 4, 0]);

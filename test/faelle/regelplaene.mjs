@@ -20,7 +20,7 @@ const SOLL = {
   'C II/AmS 3': '123 −200 | 123 −400, 274-50 −100, 282 +20'
 };
 // Zeichnet einen Plan auf einer 30 m langen Linie nach Osten; o überschreibt Angaben des Assistenten
-const zeichne = (p, k, o = {}) => p.app(`(()=>{const {k,o}=__arg,X=RPX(k),pts=o.pts||[[53.55,10],[53.55,10+30/(R*D2R*Math.cos(53.55*D2R))]];delete o.pts;
+const zeichne = (p, k, o = {}) => p.app(`(()=>{const {k,o}=__arg,X=RPX(k),pts=o.pts||[[53.55,10],toLL([30,0],[53.55,10])];delete o.pts;
   PR.objects=[];Object.assign(PR.assist,{ort:k[0],dauer:/^(B IV|C II)/.test(k)?'kurz':'lang',rpx:k[0]==='B'?k:'',cplan:k[0]==='C'?k:'',fb:Math.max(9,(X.n||0)*3.25),ab:X.r>=6?2:3,gw:2.5,nw:1.5,dz:null,tempo:'',mirror:false,twoWay:true},o);
   renderAssistForm();renderAssistResult();generate(pts);
   const m=q=>{const [x,y]=xy(q,pts[0]);return [x,y]};
@@ -63,7 +63,7 @@ export default {
   async 'zu schmale Fahrbahn und Spiegeln werden mit Begründung abgelehnt'({seite, gleich, pruefe}) {
     const p = await seite();
     let r = await zeichne(p, 'B I/13', {fb: 6.5}); gleich(r.obj.length, 0); pruefe(/mind\. 11,00 m/.test(r.toast), r.toast);
-    r = await zeichne(p, 'C I/7', {mirror: true}); gleich(r.obj.length, 0); pruefe(/nicht spiegeln/.test(r.toast), r.toast);
+    r = await zeichne(p, 'C I/7', {mirror: true}); pruefe(r.obj.length > 5, 'nicht gezeichnet'); gleich([await p.app('PR.assist.mirror'), await p.app("!!$('#g-mir')")], [false, false], 'Spiegeln');
     r = await zeichne(p, 'B II/6', {mirror: true}); pruefe(r.obj.some(o => o.code === '1000-22' && o.m[0][0] < 0), 'Zusatzzeichen nicht gespiegelt');
   },
   async 'Einbahn- und Richtungsfahrbahn ohne Zeichen für den Gegenverkehr'({seite, gleich}) {
