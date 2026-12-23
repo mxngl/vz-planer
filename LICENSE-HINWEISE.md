@@ -1,5 +1,7 @@
 # Lizenzhinweise
 
+Der eigene Quelltext steht unter der MIT-Lizenz, siehe [LICENSE](LICENSE). Für die folgenden Bestandteile gelten deren eigene Bedingungen.
+
 | Bestandteil | Herkunft | Lizenz |
 |---|---|---|
 | Leaflet 1.9.4 (`public/vendor/leaflet`) | leafletjs.com | BSD-2-Clause, siehe `LICENSE.txt` |

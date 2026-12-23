@@ -33,3 +33,9 @@ Die App ist eine Planungshilfe. Sie ersetzt weder die RSA 21 noch die Prüfung d
 ```
 
 Caddy muss dafür nicht neu starten. Der Service Worker erkennt die neue Version an `public/version.txt` bzw. am geänderten `sw.js` und lädt sie beim nächsten Öffnen.
+
+## Lizenz
+
+Der Quelltext steht unter der [MIT-Lizenz](LICENSE). Mitgelieferte Bibliotheken, Schriften, Verkehrszeichenbilder und Kartendaten haben eigene Bedingungen, siehe [LICENSE-HINWEISE.md](LICENSE-HINWEISE.md).
+
+Wer die App selbst öffentlich betreibt, muss `public/impressum.html` und `public/datenschutz.html` durch eigene Angaben ersetzen.

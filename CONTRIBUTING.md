@@ -46,3 +46,7 @@ node test/run.mjs ausgabe    # nur Tests, deren Name „ausgabe“ enthält
 ```
 
 Zu jeder Fehlerkorrektur gehört ein Test in `test/faelle/`, der ohne die Korrektur fehlschlägt. Wenn du Werte in `03-regelplaene.js` änderst, führe `python3 dev/pruefliste.py` aus, nenne die Fundstelle im Pull Request und nimm die geänderte `docs/RSA-PRUEFLISTE.md` mit auf.
+
+## Lizenz deiner Beiträge
+
+Mit einem Pull Request stellst du deinen Beitrag unter die [MIT-Lizenz](LICENSE) dieses Projekts.
