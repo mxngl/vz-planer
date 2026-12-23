@@ -43,15 +43,22 @@ function redrawObj(o){const old=groups.get(o.id);if(old)objLayer.removeLayer(old
 /* Verteilt die Beschriftungen von Zeichen und Maßen so, dass sie weder Zeichen noch einander überdecken.
    Gilt für Karte und Druck; alle Längen in Pixeln der Zielfläche.
    px: Koordinate -> [x,y]; sym: Zeichenbreite; tw(text,größe) -> Breite; fs/fd/fm: Schriftgrößen Nummer/Entfernung/Maß */
-function symbolBox(o,px,sym){const c=composite(o),h=sym*c.h/100,ay=h*c.base/c.h,a=(+o.rot||0)*D2R,[x,y]=px(o.ll);const hb=(c.base>c.h-10?c.h-42:c.h)/100*sym;
+function symbolBox(o,px,sym,e=0){const c=composite(o),h=sym*c.h/100,ay=h*c.base/c.h+e,a=(+o.rot||0)*D2R,[x,y]=px(o.ll);const hb=(c.base>c.h-10?c.h-42:c.h)/100*sym;
  const P=[[-sym/2,-ay],[sym/2,-ay],[sym/2,-ay+hb],[-sym/2,-ay+hb]].map(([u,v])=>[x+u*Math.cos(a)-v*Math.sin(a),y+u*Math.sin(a)+v*Math.cos(a)]);
  const X=P.map(q=>q[0]),Y=P.map(q=>q[1]);return [Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y)]}
-function layoutLabels(objs,px,{sym,fs,fd,fm,tw,nummern=true,rand=null}){
+/* Liegen Zeichen im Plan übereinander, bekommt das spätere einen längeren Pfosten: der Fußpunkt bleibt der Aufstellort. Ergebnis: Verlängerung je Zeichen-Id */
+function stiele(zeichen,px,symOf){
+ const m=new Map(),da=[];
+ for(const o of zeichen){const w=symOf(o);let best=null;
+  for(let i=0;i<=16;i++){const e=i*w*.25,b=symbolBox(o,px,w,e);let v=0;for(const r of da)v+=Math.max(0,Math.min(b[2],r[2])-Math.max(b[0],r[0]))*Math.max(0,Math.min(b[3],r[3])-Math.max(b[1],r[1]));if(!best||v<best.v-w*w*.01)best={v,e,b};if(v<w*w*.01)break}
+  da.push(best.b);if(best.e)m.set(o.id,best.e)}
+ return m}
+function layoutLabels(objs,px,{sym,fs,fd,fm,tw,nummern=true,rand=null,stiel=new Map()}){
  const hind=[],out=[];const ov=(a,b)=>Math.max(0,Math.min(a[2],b[2])-Math.max(a[0],b[0]))*Math.max(0,Math.min(a[3],b[3])-Math.max(a[1],b[1]));
  const box=(x,y,w,h)=>[x-w/2,y-h/2,x+w/2,y+h/2];
  const punkt=(q,g,r=fs*.35)=>{const [x,y]=px(q);hind.push([[x-r,y-r,x+r,y+r],g])};
  for(const o of objs){
-  if(o.type==='sign'||o.type==='lsa'){hind.push([symbolBox(o,px,sym),6,o.id]);punkt(o.ll,2)}
+  if(o.type==='sign'||o.type==='lsa'){hind.push([symbolBox(o,px,sym,stiel.get(o.id)),6,o.id]);punkt(o.ll,2)}
   else if(o.type==='baken')stations(o.pts,o.max).pos.forEach(q=>punkt(q,1.5));
   else if(o.type==='schranke'){const n=Math.min(60,Math.ceil(plen(o.pts)/2)+1);stations(o.pts,Math.max(.5,plen(o.pts)/n)).pos.forEach(q=>punkt(q,.8))}
   else if(o.type==='text'){const f=o._fs||fs*(+o.size||3)/2.2,[x,y]=px(o.ll);hind.push([box(x,y,tw(o.text||'',f),f*1.1),5])}
@@ -64,7 +71,7 @@ function layoutLabels(objs,px,{sym,fs,fd,fm,tw,nummern=true,rand=null}){
   for(const u of [.5,.2,.8])for(const s of [1,-1])for(const m of [1,2.2])kand.push([a[0]+dx*u+n[0]*s*e*m,a[1]+dy*u+n[1]*s*e*m,.25+.2*m+Math.abs(u-.5)*.3]);
   setze({art:'dim',o,t,w,h,s:dimStatus(o,dist(o.pts[0],o.pts[1])).s,ax:(a[0]+b[0])/2,ay:(a[1]+b[1])/2},kand)}
  if(nummern)for(const o of objs)if(o.type==='sign'||o.type==='lsa'){
-  const [x,y]=px(o.ll),r=symbolBox(o,px,sym),t=signNo(o),d=o.dl||'';const w=tw(t,fs)+(d?tw(' '+d,fd):0)+fs*.7,h=fs*1.3;const mx=(r[0]+r[2])/2,my=(r[1]+r[3])/2,g=fs*.25;const kand=[];
+  const [x,y]=px(o.ll),r=symbolBox(o,px,sym,stiel.get(o.id)),t=signNo(o),d=o.dl||'';const w=tw(t,fs)+(d?tw(' '+d,fd):0)+fs*.7,h=fs*1.3;const mx=(r[0]+r[2])/2,my=(r[1]+r[3])/2,g=fs*.25;const kand=[];
   for(const m of [0,1,2.2,3.6]){const q=g+m*fs;for(const [u,v,st] of [[r[2]+w/2+q,my,0],[r[0]-w/2-q,my,.02],[mx,r[1]-h/2-q,.03],[mx,r[3]+h/2+q,.03],[r[2]+w/2+q,r[1]-h/2-q,.12],[r[2]+w/2+q,r[3]+h/2+q,.12],[r[0]-w/2-q,r[1]-h/2-q,.14],[r[0]-w/2-q,r[3]+h/2+q,.14]])kand.push([u,v,st+m*.16])}
   setze({art:'vz',o,t,d,w,h,ax:mx,ay:my},kand)}
  for(const it of out){const r=it.art==='vz'?hind.find(q=>q[2]===it.o.id)[0]:null;it.linie=!!r&&Math.max(it.b[0]-r[2],r[0]-it.b[2],it.b[1]-r[3],r[1]-it.b[3])>fs*1.1}

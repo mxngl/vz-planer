@@ -72,19 +72,28 @@ async function drawVec(ctx,Wp,Hp,f,b,k){
  let m=null;
  try{
   m=new maplibregl.Map({container:div,style:b.vec,center:[c.lng,c.lat],zoom,interactive:false,attributionControl:false,pixelRatio:pr,fadeDuration:0,maxZoom:24,preserveDrawingBuffer:true,canvasContextAttributes:{preserveDrawingBuffer:true}});
-  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('Zeitüberschreitung Vektorkarte')),45000);m.once('idle',()=>{clearTimeout(t);res()})});
+  // Ohne Kartenstil oder Quellenbeschreibung meldet MapLibre trotzdem „fertig“ und zeichnet nichts, deshalb hier abbrechen
+  await new Promise((res,rej)=>{const t=setTimeout(()=>rej(new Error('Zeitüberschreitung Vektorkarte')),25000),aus=e=>{clearTimeout(t);rej(e)};
+   m.on('error',ev=>{const u=String(ev&&ev.error&&(ev.error.url||ev.error.message)||'');if(!m.style||!m.isStyleLoaded()&&u.includes(b.vec)||/\.json(\?|$|\s)/.test(u))aus(new Error('Vektorkarte nicht geladen: '+u))});
+   m.once('idle',()=>{clearTimeout(t);res()})});
   const cv=m.getCanvas(),r=cv.width/cw;const a=m.project([f.nw[1],f.nw[0]]),e=m.project([f.se[1],f.se[0]]);
   ctx.drawImage(cv,a.x*r,a.y*r,(e.x-a.x)*r,(e.y-a.y)*r,0,0,Wp,Hp);
+  if(kartenLeer(ctx,Wp,Hp))throw new Error('Vektorkarte ist leer');
  }finally{try{m&&m.remove()}catch(_){}div.remove()}
 }
+/* Basemap füllt jede Fläche farbig; fast nur Weiß heißt, dass die Karte nicht gezeichnet wurde */
+function kartenLeer(ctx,W,H){
+ const n=64,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(ctx.canvas,0,0,W,H,0,0,n,n);
+ const d=g.getImageData(0,0,n,n).data;let voll=0;for(let i=0;i<d.length;i+=4)if(d[i]<253||d[i+1]<253||d[i+2]<253)voll++;return voll<n*n*.02}
 async function drawBackground(ctx,Wp,Hp,f,k){
  let note='';
  const pr=(q,z)=>map.project(L.latLng(q[0],q[1]),z);
  try{
   const b=BASE[PR.base],w=wmsSpec();let done=false;
-  if(b&&b.vec&&!vecFail){try{await drawVec(ctx,Wp,Hp,f,b,k);done=true}catch(e){ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp)}}
+  // Vektorkarte, bei einem Aussetzer ein zweiter Versuch, danach die Rasterkacheln
+  if(b&&b.vec&&!vecFail)for(let i=0;i<2&&!done;i++){try{await drawVec(ctx,Wp,Hp,f,b,k);done=true}catch(e){console.warn(e);ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);if(/Zeitüberschreitung/.test(e.message))break}}
   if(!done&&w){done=true;const n=await drawWms(ctx,Wp,Hp,f,w);if(!n)note='Kartenhintergrund nicht übernommen (Der Kartendienst lässt den Zugriff nicht zu oder ist nicht erreichbar).'}
-  if(!done){const tt=tileTemplate();if(tt){const mpp=(f.hw*2)/Wp;const lat=f.c[0];let z=Math.ceil(Math.log2(2*Math.PI*R*Math.cos(lat*D2R)/(256*mpp)));z=Math.max(1,Math.min(tt.nz,z));const a=pr(f.nw,z),b=pr(f.se,z);const sx=Wp/(b.x-a.x),sy=Hp/(b.y-a.y);const tx0=Math.floor(a.x/256),tx1=Math.floor(b.x/256),ty0=Math.floor(a.y/256),ty1=Math.floor(b.y/256);const jobs=[];if((tx1-tx0+1)*(ty1-ty0+1)<=160){for(let x=tx0;x<=tx1;x++)for(let y=ty0;y<=ty1;y++){const u=tt.u.replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{s}','a');jobs.push(loadCors(u).then(img=>{if(!img)return false;ctx.drawImage(img,(x*256-a.x)*sx,(y*256-a.y)*sy,256*sx+.6,256*sy+.6);return true}))}}const got=await Promise.all(jobs);if(!got.some(Boolean))note='Kartenhintergrund nicht übernommen (Kacheln gesperrt oder offline).'}}
+  if(!done){const tt=tileTemplate();if(tt){const mpp=(f.hw*2)/Wp;const lat=f.c[0];let z=Math.ceil(Math.log2(2*Math.PI*R*Math.cos(lat*D2R)/(256*mpp)));z=Math.max(1,Math.min(tt.nz,z));const a=pr(f.nw,z),b=pr(f.se,z);const sx=Wp/(b.x-a.x),sy=Hp/(b.y-a.y);const tx0=Math.floor(a.x/256),tx1=Math.floor(b.x/256),ty0=Math.floor(a.y/256),ty1=Math.floor(b.y/256);const jobs=[];if((tx1-tx0+1)*(ty1-ty0+1)<=160){for(let x=tx0;x<=tx1;x++)for(let y=ty0;y<=ty1;y++){const u=tt.u.replace('{z}',z).replace('{x}',x).replace('{y}',y).replace('{s}','a');jobs.push(loadCors(u).then(i=>i||loadCors(u)).then(img=>{if(!img)return false;ctx.drawImage(img,(x*256-a.x)*sx,(y*256-a.y)*sy,256*sx+.6,256*sy+.6);return true}))}}const got=await Promise.all(jobs);const da=got.filter(Boolean).length;if(!da)note='Kartenhintergrund nicht übernommen (Kacheln gesperrt oder offline).';else if(da<got.length)note=`Kartenhintergrund unvollständig (${got.length-da} von ${got.length} Kacheln fehlen).`}}
   ctx.getImageData(0,0,1,1);
  }catch(e){ctx.clearRect(0,0,Wp,Hp);ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);note='Kartenhintergrund nicht übernommen (Zugriff gesperrt).'}
  return note;
@@ -119,14 +128,17 @@ async function drawObjectsCanvas(ctx,toPx,pxm,k,{rand=null,inDetail=null,uml=fal
  for(const o of by('baken')){const s=stations(o.pts,o.max);s.pos.forEach((q,i)=>{const [x,y]=toPx(q);const a=s.dirs[i]*D2R;ctx.save();ctx.translate(x,y);ctx.rotate(a);if(isKegel(o)){const r=sz(.2,.8);ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.9,r*.8);ctx.lineTo(-r*.9,r*.8);ctx.closePath();ctx.fillStyle='#ff6a1a';ctx.fill();ctx.strokeStyle='#8a0d14';ctx.lineWidth=mm(.12);ctx.stroke()}else{const l=sz(.6,1.9),w=sz(.2,.75);ctx.fillStyle='#fff';ctx.fillRect(-w/2,-l/2,w,l);ctx.fillStyle=RED;ctx.fillRect(-w/2,-l/2,w,l/3);ctx.fillRect(-w/2,l/6,w,l/3);if(o.kind==='605-40'){ctx.fillRect(-w/2,-l/6,w*.35,l/3)}ctx.strokeStyle='#111';ctx.lineWidth=mm(.12);ctx.strokeRect(-w/2,-l/2,w,l);if(lampOn(o,i,s.pos.length)){ctx.beginPath();ctx.arc(0,-l/2-mm(.35),mm(.4),0,7);ctx.fillStyle='#ffc400';ctx.fill();ctx.stroke()}}ctx.restore()})}
  for(const o of by('dim')){if(inDetail&&inDetail(o))continue;const v=dist(o.pts[0],o.pts[1]);const st=dimStatus(o,v);const col={ok:'#1b7a3c',warn:'#9a5a00',err:RED,none:'#111'}[st.s];const [x1,y1]=toPx(o.pts[0]),[x2,y2]=toPx(o.pts[1]);ctx.strokeStyle=col;ctx.lineWidth=mm(.25);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();const dx=x2-x1,dy=y2-y1,l=Math.hypot(dx,dy)||1,nx=-dy/l*mm(1.2),ny=dx/l*mm(1.2);for(const [x,y] of [[x1,y1],[x2,y2]]){ctx.beginPath();ctx.moveTo(x-nx,y-ny);ctx.lineTo(x+nx,y+ny);ctx.stroke()}}
  const symW=sym||mm(+PR.print.sym||8);
- for(const o of [...by('lsa'),...by('sign')]){const c=composite(o);const img=await imgOf(c.url);const w=symW*(inDetail&&inDetail(o)?.6:1),h=w*c.h/100,ay=h*c.base/c.h;const [x,y]=toPx(o.ll);ctx.save();ctx.translate(x,y);ctx.rotate((+o.rot||0)*D2R);ctx.drawImage(img,-w/2,-ay,w,h);ctx.restore()}
+ const symOf=o=>symW*(inDetail&&inDetail(o)?.6:1),zeichen=[...by('lsa'),...by('sign')],stiel=stiele(zeichen,toPx,symOf);
+ for(const o of zeichen){const e=stiel.get(o.id)||0,c=composite(o,!e),img=await imgOf(c.url),w=symOf(o),h=w*c.h/100,fuss=e?composite(o).base/100*w+e:h*c.base/c.h;const [x,y]=toPx(o.ll);ctx.save();ctx.translate(x,y);ctx.rotate((+o.rot||0)*D2R);
+  if(e){ctx.strokeStyle=ctx.fillStyle='#222';ctx.lineWidth=w*.04;ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,h-fuss-w*.04);ctx.stroke();ctx.beginPath();ctx.arc(0,0,w*.07,0,7);ctx.fill()}
+  ctx.drawImage(img,-w/2,-fuss,w,h);ctx.restore()}
  if(ohneText)return;
  const halo=(t,x,y,px,col,align)=>{ctx.font=`600 ${px}px ${FNT}`;ctx.textAlign=align;ctx.textBaseline='middle';ctx.lineJoin='round';ctx.lineWidth=mm(.6);ctx.strokeStyle='rgba(255,255,255,.95)';ctx.strokeText(t,x,y);ctx.fillStyle=col;ctx.fillText(t,x,y)};
  const besch=objs.filter(o=>!(inDetail&&inDetail(o))&&(!rand||(o.pts||[o.ll]).some(q=>{const [x,y]=toPx(q);return x>=0&&y>=0&&x<=rand[2]&&y<=rand[3]})));
  for(const o of besch)if(o.type==='text'){Object.defineProperty(o,'_fs',{value:mm(+o.size||3),configurable:true,enumerable:false});const [x,y]=toPx(o.ll);halo(o.text||'',x,y,mm(+o.size||3),'#111','center')}
  const twp=(t,f)=>{ctx.font=`600 ${f}px ${FNT}`;return ctx.measureText(t).width};
  const fs=mm(2.6),fd=mm(2.5),fm=mm(2.9),DC={ok:'#1b7a3c',warn:'#9a5a00',err:RED,none:'#111'};
- for(const l of layoutLabels(besch,toPx,{sym:symW,fs,fd,fm,tw:twp,rand})){
+ for(const l of layoutLabels(besch,toPx,{sym:symW,fs,fd,fm,tw:twp,rand,stiel})){
   if(l.linie){ctx.strokeStyle='#333';ctx.lineWidth=mm(.15);ctx.beginPath();ctx.moveTo(l.ax,l.ay);ctx.lineTo(l.x,l.y);ctx.stroke()}
   ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(l.x-l.w/2,l.y-l.h/2,l.w,l.h);
   ctx.textAlign='left';ctx.textBaseline='middle';
@@ -169,7 +181,9 @@ async function exportPDF(){
   if(an('#x-antrag')){gotoPhase(start);doc.addPage('a4','p');pdfAntrag(doc,T,wrap,blaetter.length)}
   if(an('#x-bom'))for(const i of phasen){gotoPhase(i);doc.addPage('a4','p');pdfBom(doc,T,wrap)}
   if(an('#x-hv'))for(const i of phasen){gotoPhase(i);if(PR.antrag.hv||hvZeichen().length){doc.addPage('a4','p');pdfHaltverbot(doc,T,wrap)}}
-  gotoPhase(start);const blob=doc.output('blob');abschluss();await saveFile(blob,fileBase()+' - Verkehrszeichenplan.pdf');if(hinweise.size)toast([...hinweise][0]);
+  gotoPhase(start);const blob=doc.output('blob');abschluss();
+  if(hinweise.size){const v=await modal(`<h2>Karte fehlt im PDF</h2><p>${esc([...hinweise].join(' '))}</p><p class="small">Der Kartendienst hat beim Export nicht geantwortet. Meist hilft ein zweiter Versuch.</p>`,[['Erneut versuchen','neu','y'],['Trotzdem speichern','ok',''],['Abbrechen',null,'']]);if(v==='neu')return exportPDF();if(!v)return}
+await saveFile(blob,fileBase()+' - Verkehrszeichenplan.pdf');
  }catch(e){gotoPhase(start);abschluss(e)}
  refresh();
 }
@@ -191,18 +205,20 @@ async function planBlatt(doc,T,wrap,{sh,det},nr,ges){
  const zeit=(v,b_)=>v||b_?deDate(v)+' bis '+deDate(b_):'';
  const phT=PR.ph.length>1?ph.name+(ph.von||ph.bis?' ('+zeit(ph.von,ph.bis)+')':''):(an.phase||'');
  const rows=[['Maßnahme',an.art||PR.name],['Ort',[[an.str,an.hnr].filter(Boolean).join(' '),an.ortsteil,an.ort].filter(Boolean).join(', ')],['Antragsteller',[an.firma,an.f_tel].filter(Boolean).join(', ')],['Verantwortlich',[an.v_name,an.v_tel].filter(Boolean).join(', ')+(an.v_mvas?' (MVAS '+deDate(an.v_mvas)+')':'')],['Zeitraum',zeit(an.von,an.bis)+(an.zeiten?', '+an.zeiten:'')],['Grundlage',rpT+(an.rp_mod?', angepasst an die Örtlichkeit':'')],...(phT?[['Bauphase',phT]]:[]),['Maßstab','1:'+sc+' (Druck '+PR.print.paper.toUpperCase()+' quer, ohne Skalierung)'],['Verfasser',an.verf||''],['Datum',deDate(an.datum||todayISO())]].map(([kk,v])=>{let ls=wrap(v||'–',cw-31);if(ls.length>3){ls=ls.slice(0,3);ls[2]=ls[2].replace(/\s*\S*$/,' …')}return [kk,ls]});
- const att=baseAttrText();doc.setFontSize(6.8);const foot=wrap(`Darstellung nach Umklappregel (RSA 21 Teil A 1.5 Abs. 3): Unterkante = Aufstellort, sichtbar für den Verkehr aus Richtung der Unterkante. Entfernungsangaben ab Bezugspunkt 0 m. Verkehrszeichen: amtliche Abbildungen der BASt, Nummern nach VzKat.${att?' Kartengrundlage: '+att+'.':''}`,cw-6);
+ const att=/nicht übernommen/.test(note)?'':baseAttrText();doc.setFontSize(6.8);const foot=wrap(`Darstellung nach Umklappregel (RSA 21 Teil A 1.5 Abs. 3): Unterkante = Aufstellort, sichtbar für den Verkehr aus Richtung der Unterkante. Entfernungsangaben ab Bezugspunkt 0 m. Verkehrszeichen: amtliche Abbildungen der BASt, Nummern nach VzKat.${att?' Kartengrundlage: '+att+'.':''}`,cw-6);
  const logo=firma.logo?doc.getImageProperties(firma.logo):null,logoH=logo?(A3?16:12):0,vermH=A3?26:19,kopfH=11+logoH+2+rows.reduce((h,r)=>h+r[1].length*zh+(A3?2.200:1.600),0)+(A3?16:12)+vermH+3+foot.length*2.700+2,ty=b.y+b.h-kopfH;
  // Zeichenerklärung: nur, was auf diesem Blatt zu sehen ist
  let y=b.y;const objs=PR.objects.filter(o=>sichtbar(o)&&(o.pts||[o.ll]).some(q=>inFrame(q,f)));
  doc.setFont(F,'bold');doc.setFontSize(12);T('Zeichenerklärung',cx,y+4.500);doc.setLineWidth(.6);doc.setDrawColor(247,181,0);doc.line(cx,y+6.500,cx+cw,y+6.500);doc.setDrawColor(20);y+=10.500;
  const used=[],seen=new Set();
  for(const o of objs.filter(o=>o.type==='sign'||o.type==='lsa')){const n=Object.assign({},o,{st:'neu',zz:[]});const key=o.type+'|'+vzNo(o)+'|'+(o.text||'');if(!seen.has(key)){seen.add(key);used.push(n)}for(const z of (o.zz||[])){const zz=Object.assign({type:'sign'},z);const kk='zz|'+vzNo(zz)+(z.text||'');if(!seen.has(kk)){seen.add(kk);used.push(zz)}}}
- const legBottom=ty-5;let weg=0;doc.setFontSize(fz);doc.setFont(F,'normal');
- for(const o of used){const r=await rasterSign(o,160);const iw=7,ih=Math.min(7.500,iw*r.ar);const lines=wrap((o.type==='lsa'?'LZA ':o.code==='ZZ'?'':'Z '+signNo(o)+' ')+signName(o),cw-11),h=Math.max(ih,lines.length*zh);if(y+h>legBottom-(A3?28:20)){weg++;continue}doc.addImage(r.url,'PNG',cx,y,iw,ih,undefined,'FAST');T(lines,cx+10,y+Math.max(3,(h-lines.length*zh)/2+3));y+=h+1.8}
+ // Erst alle Einträge sammeln, dann so weit verkleinern, dass sie passen; der Rest kommt auf eine Fortsetzungsseite
+ const legBottom=ty-4,ein=[];let lx=cx,q=1;
+ for(const o of used){const r=await rasterSign(o,160),t=(o.type==='lsa'?'LZA ':o.code==='ZZ'?'':'Z '+signNo(o)+' ')+signName(o);
+  ein.push({mass:()=>{const n=wrap(t,cw-11).length;return Math.max(Math.min(7.500,7*r.ar)*q,n*zh*q)+1.8*q},zeichne:y=>{const iw=7*q,ih=Math.min(7.500,7*r.ar)*q,ls=wrap(t,cw-11),h=Math.max(ih,ls.length*zh*q);doc.addImage(r.url,'PNG',lx+(7-iw)/2,y,iw,ih,undefined,'FAST');T(ls,lx+10,y+(h-ls.length*zh*q)/2+3*q)}})}
  const dev=[];const has=(t,f)=>objs.some(o=>o.type===t&&(!f||f(o)));
  [...new Set(objs.filter(o=>o.type==='baken').map(o=>o.kind))].forEach(kd=>dev.push([kd.startsWith('610')?'kegel':kd==='605-40'?'bake2':'bake','Z '+kd+' '+(BAKNAMES[kd]||'')]));[...new Set(objs.filter(o=>o.type==='schranke').map(o=>schrNo(o)+'|'+o.kind+'|'+(o.h||250)+'|'+o.elem))].forEach(k=>{const [no,kd,h,el]=k.split('|');dev.push([kd==='gitter'?'gitt':'schr','Z '+no+' Absperrschranke '+h+' × '+Math.round(el*1000)+' mm'+(kd==='gitter'?' (Gitter mit Tastleiste)':'')])});if(objs.some(o=>o.type==='sign'&&o.st==='bestand'))dev.push(['best','Bestandszeichen, bleibt (grau)']);if(objs.some(o=>o.type==='sign'&&o.st==='abdecken'))dev.push(['abd','Bestandszeichen, wird abgedeckt']);if(has('area',o=>o.kind==='arbeit'))dev.push(['arb','Arbeitsbereich']);if(has('area',o=>o.kind==='notweg'))dev.push(['not','Notweg']);if(has('area',o=>o.kind==='sperr'))dev.push(['sperr','Gesperrter Bereich']);if(has('area',o=>o.kind==='be'))dev.push(['be','Baustelleneinrichtung']);if(has('mark',o=>o.style==='voll'))dev.push(['mv','Fahrstreifenbegrenzung gelb Z 295']);if(has('mark',o=>o.style==='leit'))dev.push(['ml','Leitlinie gelb Z 340']);if(has('mark',o=>o.style==='halt'))dev.push(['mh','Haltlinie Z 294']);if(has('dim'))dev.push(['dim','Maßangabe in m (Restbreite, Länge)']);if(has('baken',o=>o.lamps&&o.lamps!=='keine'&&!isKegel(o))||has('schranke',o=>o.lamps==='gelb'))dev.push(['wlg','Warnleuchte gelb (Dauerlicht)']);if(has('schranke',o=>o.lamps==='rot'))dev.push(['wlr','Warnleuchte rot (Dauerlicht)']);if(has('text',o=>/^0 m$/.test(o.text||'')))dev.push(['ref','Bezugspunkt der Entfernungsangaben (Beginn der Einengung)']);
- for(const [kd,l] of dev){if(y>legBottom-4){weg++;continue}const ix=cx+.5,iy=y;doc.setLineDashPattern([],0);
+ for(const [kd,l] of dev)ein.push({mass:()=>(kd.startsWith('bake')?6.8:5.6)*(q<1?.92:1),zeichne:y=>{if(kd.startsWith('bake'))y+=1.4;const ix=lx+.5,iy=y;doc.setLineDashPattern([],0);
   if(kd==='bake'||kd==='bake2'){doc.setFillColor(255,255,255);doc.setDrawColor(20);doc.rect(ix+2,iy-.5,1.6,4.5,'FD');doc.setFillColor(193,18,28);doc.rect(ix+2,iy-.5,1.6,1.5,'F');doc.rect(ix+2,iy+2,1.6,1.5,'F');doc.setFillColor(255,196,0);doc.circle(ix+2.8,iy-1.3,.6,'F')}
   else if(kd==='kegel'){doc.setFillColor(255,106,26);doc.triangle(ix+3,iy-.5,ix+4.5,iy+3.5,ix+1.5,iy+3.5,'F')}
   else if(kd==='schr'||kd==='gitt'){doc.setFillColor(193,18,28);doc.rect(ix,iy+.8,6,kd==='schr'?1.6:1.1,'F');doc.setFillColor(255,255,255);doc.rect(ix+1.2,iy+.8,1.2,kd==='schr'?1.6:1.1,'F');doc.rect(ix+3.6,iy+.8,1.2,kd==='schr'?1.6:1.1,'F')}
@@ -210,10 +226,14 @@ async function planBlatt(doc,T,wrap,{sh,det},nr,ges){
   else if(kd[0]==='m'){doc.setDrawColor(239,176,0);doc.setLineWidth(kd==='mh'?1.4:.7);if(kd==='ml')doc.setLineDashPattern([1.5,1.5],0);doc.line(ix,iy+1.8,ix+6,iy+1.8);doc.setLineDashPattern([],0);doc.setLineWidth(.2)}
   else if(kd==='best'){doc.setFillColor(200,200,200);doc.circle(ix+3,iy+1.8,1.8,'F')}else if(kd==='abd'){doc.setDrawColor(193,18,28);doc.setLineWidth(.6);doc.line(ix+1,iy,ix+5,iy+3.6);doc.line(ix+5,iy,ix+1,iy+3.6);doc.setLineWidth(.2)}
   else if(kd==='wlg'||kd==='wlr'){if(kd==='wlg')doc.setFillColor(255,196,0);else doc.setFillColor(255,42,42);doc.setDrawColor(20);doc.circle(ix+3,iy+1.8,1.1,'FD')}
-  else if(kd==='ref'){doc.setFont(F,'bold');doc.setFontSize(7);T('0 m',ix+3,iy+2.8,{align:'center'});doc.setFont(F,'normal');doc.setFontSize(fz)}
+  else if(kd==='ref'){doc.setFont(F,'bold');doc.setFontSize(7);T('0 m',ix+3,iy+2.8,{align:'center'});doc.setFont(F,'normal');doc.setFontSize(fz*q)}
   else if(kd==='dim'){doc.setDrawColor(20);doc.setLineWidth(.25);doc.line(ix,iy+1.8,ix+6,iy+1.8);doc.line(ix,iy+.8,ix,iy+2.8);doc.line(ix+6,iy+.8,ix+6,iy+2.8)}
-  doc.setDrawColor(20);doc.setLineWidth(.2);T(l,cx+10,y+3);y+=5.6}
- if(weg){doc.setFont(F,'bold');T(`+ ${weg} weitere Zeichen, siehe Stückliste`,cx,legBottom);doc.setFont(F,'normal')}
+  doc.setDrawColor(20);doc.setLineWidth(.2);T(l,lx+10,y+3)}});
+ const platz=legBottom-y,summe=()=>{doc.setFontSize(fz*q);doc.setFont(F,'normal');return ein.reduce((h,e)=>h+e.mass(),0)};
+ for(q of [1,.92,.85,.78])if(summe()<=platz)break;
+ let rest=ein;if(summe()>platz){q=.85;doc.setFontSize(fz*q);let h=0;const n=ein.findIndex(e=>(h+=e.mass())>platz-4);rest=ein.slice(n);ein.length=n}else rest=[];
+ for(const e of ein){e.zeichne(y);y+=e.mass()}
+ if(rest.length){doc.setFont(F,'bold');T('Fortsetzung auf der nächsten Seite',cx,y+3);doc.setFont(F,'normal')}
  // Plankopf
  doc.setDrawColor(20);doc.setLineWidth(.4);doc.rect(cx,ty,cw,kopfH);doc.setFillColor(23,24,26);doc.rect(cx,ty,cw,11,'F');doc.setTextColor(255);doc.setFont(F,'bold');doc.setFontSize(13);T(SHN[sh.art],cx+3,ty+7.300);doc.setFontSize(9);T((an.planno?'Plan-Nr. '+an.planno+'  ·  ':'')+`Blatt ${nr}/${ges}`,cx+cw-3,ty+7,{align:'right'});doc.setTextColor(20);
  let yy=ty+11;if(logo){const k=Math.min((cw-6)/logo.width,(logoH-4)/logo.height);doc.addImage(firma.logo,'PNG',cx+3,yy+2,logo.width*k,logo.height*k,undefined,'FAST');yy+=logoH;doc.setLineWidth(.2);doc.setDrawColor(200);doc.line(cx,yy,cx+cw,yy)}
@@ -221,6 +241,8 @@ async function planBlatt(doc,T,wrap,{sh,det},nr,ges){
  yy+=A3?10:7;doc.setDrawColor(20);doc.setLineWidth(.25);doc.line(cx+3,yy,cx+cw/2-3,yy);doc.line(cx+cw/2+3,yy,cx+cw-3,yy);doc.setFontSize(7.500);T('Ort, Datum',cx+3,yy+3);T('Unterschrift Planverfasser',cx+cw/2+3,yy+3);
  yy+=A3?6:5;doc.setLineWidth(.3);doc.rect(cx+3,yy,cw-6,vermH);doc.setFont(F,'bold');doc.setFontSize(8);T('Vermerk der Straßenverkehrsbehörde',cx+5,yy+4);doc.setFont(F,'normal');doc.setFontSize(7.500);T('verkehrsrechtlich angeordnet gemäß § 45 StVO am / Az.:',cx+5,yy+8);T('Dienstsiegel / Unterschrift',cx+cw-5,yy+vermH-2,{align:'right'});
  yy+=vermH+4;doc.setFontSize(6.8);doc.setTextColor(70);T(foot,cx+3,yy);doc.setTextColor(20);
+ if(rest.length){
+  lx=18;q=1;y=999;for(const e of rest){doc.setFontSize(fz);if(y+e.mass()>280){doc.addPage('a4','p');doc.setFont(F,'bold');doc.setFontSize(15);T(`Zeichenerklärung zu Blatt ${nr} (Fortsetzung)`,18,20);doc.setFillColor(247,181,0);doc.rect(18,24,174,1.2,'F');y=31;doc.setFont(F,'normal');doc.setFontSize(fz)}e.zeichne(y);y+=e.mass()}}
  return note;
 }
 const pdfLogo=doc=>{if(!firma.logo)return;const p=doc.getImageProperties(firma.logo),k=Math.min(48/p.width,14/p.height);doc.addImage(firma.logo,'PNG',192-p.width*k,12,p.width*k,p.height*k,undefined,'FAST')};
