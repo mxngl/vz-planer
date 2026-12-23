@@ -14,7 +14,14 @@ Live: https://vz.nagel-hamburg.de
 | `dev/src/` | Quelltext der App: `index.html`, `css/app.css` und `js/NN-*.js` (werden in der Reihenfolge der Nummern zusammengefügt) |
 | `dev/vzimg.json` | Verkehrszeichenbilder der BASt |
 | `dev/build.py` | Build: `python3 dev/build.py` (nur Python 3 nötig) |
+| `docs/RSA-PRUEFLISTE.md` | Alle verwendeten RSA-Werte zum Abhaken, erzeugt mit `python3 dev/pruefliste.py` |
 | `test/` | Browser-Tests: `cd test && npm install && npx playwright install chromium`, dann `node test/run.mjs` |
+
+Wer mitarbeiten möchte, findet alles Weitere in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Grenzen
+
+Die App ist eine Planungshilfe. Sie ersetzt weder die RSA 21 noch die Prüfung durch eine fachkundige Person (MVAS) noch die Anordnung der Straßenverkehrsbehörde. Autobahnen (RSA Teil D) sind nicht enthalten.
 
 ## Update einspielen
 

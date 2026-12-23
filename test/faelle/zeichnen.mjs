@@ -1,4 +1,20 @@
 export default {
+  async 'Strecken stimmen mit UTM-Koordinaten überein'({seite, pruefe}) {
+    // 100 m Ost und 100 m Nord in UTM 32N, Hamburg; Maßstabsfaktor der Abbildung dort rund 0,99965
+    const p = await seite(); const d = await p.app("(()=>{const a=crsLL('utm32',565811,5933977);return [dist(a,crsLL('utm32',565911,5933977)),dist(a,crsLL('utm32',565811,5934077))]})()");
+    pruefe(d.every(x => Math.abs(x - 100.035) < .01), d.join(' / '));
+  },
+  async 'Restbreite im Plan gleich Restbreite im Assistenten, gemessen bis zur Leitbake'({seite, gleich}) {
+    const p = await seite(); await p.app('loadDemo()');
+    gleich(await p.app("(()=>{const b=PR.objects.find(o=>o.type==='baken').pts,d=PR.objects.find(o=>o.type==='dim'&&o.cat==='wech').pts;return [+dist(d[0],d[1]).toFixed(2),+rest(PR.assist).toFixed(2),+Math.abs(xy(d[0],b[0])[1]).toFixed(2)]})()"), [4, 4, 0]);
+  },
+  async 'vierstreifiger Plan stellt die Fahrbahnbreite ein und wieder zurück'({seite, gleich}) {
+    const p = await seite(); const s = v => p.app(`(()=>{const e=$('#as-rpx');e.value='${v}';e.dispatchEvent(new Event('change'));return PR.assist.fb})()`);
+    gleich([await s('B I/13'), await s('B I/3')], [13, 6.5]);
+  },
+  async 'kopierte Umleitung behält eigene Zeichen'({seite, gleich}) {
+    const p = await seite(); gleich(await p.app("(()=>{const q=(x,y)=>toLL([x,y],[53.55,10]);const r=Object.assign(newRoute([q(0,0),q(0,250),q(400,250)]),{id:'r'});PR.objects=[r];setRouteSigns(r);const n=signsOfRoute(r).length;selectMany(PR.objects.map(o=>o.id));duplizieren();const k=PR.objects.filter(o=>o.type==='route')[1];return [signsOfRoute(r).length===n,signsOfRoute(k).length===n,k.zsig===routeSig(k)]})()"), [true, true, true]);
+  },
   async 'Mehrfachauswahl löschen, kopieren, einfügen'({seite, gleich, pruefe}) {
     const p = await seite(); await p.app('modalEnd&&modalEnd(null)'); await p.app('loadDemo()'); const n = await p.app('PR.objects.length');
     await p.keyboard.press('Control+a'); const m = await p.app('selIds.size'); pruefe(m > 10, 'nur ' + m + ' ausgewählt');

@@ -1,0 +1,23 @@
+name: Tests
+on:
+  push:
+    branches: [main, ausbau]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prüfliste der RSA-Werte aktuell?
+        run: python3 dev/pruefliste.py --check
+      - name: Testumgebung installieren
+        working-directory: test
+        run: npm install --no-audit --no-fund && npx playwright install --with-deps chromium
+      - name: Browser-Tests
+        run: node test/run.mjs

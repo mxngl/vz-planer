@@ -67,7 +67,7 @@ function drawRoute(o,g,sel){
  L.polyline(o.pts,PO({color:sel?'#0a6fd6':ROUTE_COL,weight:sel?7:6,opacity:.85,dashArray:o.art==='rad'?'10 8':null,lineCap:'butt'})).addTo(g);
  const fest={interactive:false,keyboard:false};
  for(const [q,b] of routeArrows(o.pts,120))L.marker(q,{...fest,icon:L.divIcon({className:'',iconSize:[16,16],html:`<svg width="16" height="16" viewBox="-8 -8 16 16" style="display:block"><path transform="rotate(${b.toFixed(1)})" d="M0-6 5 4 0 1.500-5 4Z" fill="#fff"/>${o.gegen?`<path transform="rotate(${(b+180).toFixed(1)})" d="M0-6 5 4 0 1.500-5 4Z" fill="#fff" opacity=".6"/>`:''}</svg>`})}).addTo(g);
- L.marker(routeMid(o.pts),{...fest,icon:L.divIcon({className:'diml',iconSize:[0,0],html:`<span>${esc(routeLabel(o))}</span>`})}).addTo(g);
+ L.marker(routeMid(o.pts),{...fest,icon:L.divIcon({className:'txl rl',iconSize:[0,0],html:`<span>${esc(routeLabel(o))}</span>`})}).addTo(g);
 }
 function printRoute(ctx,o,toPx,k){
  if(!o.pts||o.pts.length<2)return;

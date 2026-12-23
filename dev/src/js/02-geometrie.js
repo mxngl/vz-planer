@@ -1,7 +1,10 @@
 /* ---------- Geometrie (lokale ebene Näherung, für Baustellenmaßstab ausreichend) ---------- */
 const R=6378137,D2R=Math.PI/180;
-const xy=(q,o)=>[R*(q[1]-o[1])*D2R*Math.cos(o[0]*D2R),R*(q[0]-o[0])*D2R];
-const toLL=(p,o)=>[o[0]+p[1]/(R*D2R),o[1]+p[0]/(R*D2R*Math.cos(o[0]*D2R))];
+// Meter je Grad in Ost- und Nordrichtung auf dem Ellipsoid (WGS84/GRS80); mit einer Kugel wären 3,00 m in Ost-West-Richtung nur 2,99 m
+const E2=.00669438;
+const jeGrad=b=>{const s=Math.sin(b*D2R),n=1-E2*s*s;return [R/Math.sqrt(n)*Math.cos(b*D2R)*D2R,R*(1-E2)/(n*Math.sqrt(n))*D2R]};
+const xy=(q,o)=>{const [x,y]=jeGrad(o[0]);return [(q[1]-o[1])*x,(q[0]-o[0])*y]};
+const toLL=(p,o)=>{const [x,y]=jeGrad(o[0]);return [o[0]+p[1]/y,o[1]+p[0]/x]};
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],add=(a,b)=>[a[0]+b[0],a[1]+b[1]],mul=(a,k)=>[a[0]*k,a[1]*k];
 const vlen=a=>Math.hypot(a[0],a[1]);
 const unit=a=>{const l=vlen(a)||1;return [a[0]/l,a[1]/l]};

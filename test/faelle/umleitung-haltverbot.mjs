@@ -42,7 +42,7 @@ export default {
     const p = await seite();
     const r = await imSpiel(p, `const r=route([[0,0],[0,250],[400,250]],{nr:'<b>'});const g=L.featureGroup().addTo(map);drawRoute(r,g,true);
       const cv=document.createElement('canvas');cv.width=cv.height=600;const c=cv.getContext('2d');printRoute(c,r,q=>{const a=xy(q,[53.55,10]);return [50+a[0],550-a[1]]},7);
-      const d=[...c.getImageData(50,530,1,1).data];return {n:g.getLayers().length,d,roh:!!document.querySelector('.diml b')}`);
+      const d=[...c.getImageData(50,530,1,1).data];return {n:g.getLayers().length,d,roh:!!document.querySelector('.rl b')}`);
     pruefe(r.n >= 4, 'Ebenen ' + r.n); gleich(r.d, [122, 31, 162, 255], 'Linienfarbe'); gleich(r.roh, false, 'HTML in der Nummer'); gleich(p.fehler, []);
   },
   async 'Umleitungsplan: alle Zeichen gelistet, lange Liste läuft auf Folgeseite'({seite, gleich, pruefe}) {

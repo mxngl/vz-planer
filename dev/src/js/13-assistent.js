@@ -11,8 +11,8 @@ const AF=[
  {k:'gr',l:'Situation am Geh-/Radweg',o:()=>[['geh_notweg','Gehweg gesperrt, Notweg auf der Fahrbahn'],['geh_eng','Gehweg eingeengt, Mindestbreite bleibt'],['rad_parallel','Paralleler Geh- und Radweg, Radweg gesperrt'],['rad_gem','Paralleler Geh- und Radweg, Radweg gesperrt, gemeinsamer Geh- und Radweg'],['rad_nbp','Getrennter Geh-/Radweg (nicht benutzungspflichtig), Radweg gesperrt'],['gehrad_verschwenk','Geh- und Radweg gesperrt, Notweg über Fahrbahn, Verschwenkung'],['gehrad_halb','Geh- und Radweg gesperrt, Notweg über Fahrbahn, halbseitige Sperrung'],['halb_lza','Halbseitige Sperrung + teilweise Gehwegsperrung, LZA'],['halb_lza_fuss','Halbseitige Sperrung, LZA mit Fußgängerführung'],['tunnel','Fußgängerschutztunnel']],w:a=>a.ort==='B'&&a.dauer==='lang'&&a.bereich==='gehrad'&&!a.rpx},
  {k:'kurz',l:'Situation',o:()=>[['fahrbahn','Arbeitsstelle auf der Fahrbahn – nach Restbreite bestimmen'],['schiene','Sperrung des Schienenbereichs'],['kreisel','Zweistreifige Fahrbahn mit Kreisverkehr']],w:a=>a.ort==='B'&&a.dauer==='kurz'&&!a.rpx},
  {k:'fb',l:'Fahrbahnbreite gesamt (m)',t:'num',w:a=>a.ort!=='D'},
- {k:'ab',l:a=>a.bereich==='gehrad'&&a.ort==='B'&&a.dauer==='lang'&&!a.rpx&&!['halb_lza','halb_lza_fuss','gehrad_halb','gehrad_verschwenk'].includes(a.gr)?'Breite der Arbeitsstelle auf dem Geh-/Radweg (m)':'Breite der Arbeitsstelle in die Fahrbahn (m)',t:'num',w:a=>a.ort!=='D'&&!(!a.rpx&&a.bereich==='gehrad'&&a.gr==='geh_notweg'&&a.dauer==='lang'&&a.ort==='B')&&!(!a.rpx&&a.fbtyp!=='vier'&&a.mass==='voll'&&a.bereich==='fahrbahn'&&a.dauer==='lang')},
- {k:'gw',l:'Gehwegbreite (m)',t:'num',w:a=>a.ort==='B'&&a.dauer==='lang'&&((!a.rpx&&a.bereich==='gehrad'&&['geh_notweg','geh_eng'].includes(a.gr))||['B II/4','B II/9'].includes(a.rpx))},
+ {k:'ab',l:a=>a.bereich==='gehrad'&&a.ort==='B'&&a.dauer==='lang'&&!a.rpx&&!['halb_lza','halb_lza_fuss','gehrad_halb','gehrad_verschwenk'].includes(a.gr)?'Breite der Arbeitsstelle auf dem Geh-/Radweg (m)':'Gesperrte Breite der Fahrbahn bis zu den Leitbaken (m)',t:'num',w:a=>a.ort!=='D'&&!(!a.rpx&&a.bereich==='gehrad'&&a.gr==='geh_notweg'&&a.dauer==='lang'&&a.ort==='B')&&!(!a.rpx&&a.fbtyp!=='vier'&&a.mass==='voll'&&a.bereich==='fahrbahn'&&a.dauer==='lang')},
+ {k:'gw',l:'Gehwegbreite (m)',t:'num',w:a=>a.ort==='B'&&a.dauer==='lang'&&((!a.rpx&&a.bereich==='gehrad'&&['geh_notweg','geh_eng'].includes(a.gr))||['B II/4','B II/9'].includes(a.rpx)||/^B II\/([5678]|10)$/.test(decide(a).plan))},
  {k:'nw',l:'Notwegbreite auf der Fahrbahn (m)',t:'num',w:a=>a.ort==='B'&&a.dauer==='lang'&&((!a.rpx&&a.bereich==='gehrad'&&a.gr==='geh_notweg')||['B II/4','B II/9'].includes(a.rpx))},
  {k:'reg',l:'Regelung an der Engstelle',o:()=>[['lza','Lichtzeichenanlage (Baustellenampel)'],['vz','Vorrang nach § 6 StVO bzw. Z 208 / Z 308'],['einbahn','Einbahnregelung']],w:a=>needsReg(a)},
  {k:'v208',l:'Vorrang mit Z 208 / Z 308 regeln (Wartepflicht nicht eindeutig, RSA 21 Teil B 2.3.4)',t:'check',w:a=>a.ort==='B'&&decide(a).plan==='B I/2'},
@@ -22,6 +22,13 @@ const AF=[
 ];
 function rest(a){return (+a.fb||0)-(+a.ab||0)}
 function needsReg(a){return a.ort==='B'&&!a.rpx&&a.dauer==='lang'&&a.bereich==='fahrbahn'&&a.fbtyp==='zwei'&&a.mass==='auto'&&rest(a)<MIN.B.beg.min}
+/* Drei- und vierstreifige Regelpläne brauchen die ganze Fahrbahnbreite: passend vorbelegen, beim Wechsel zurück die alte Breite einsetzen */
+function breitePassend(a){
+ const n=streifen(decide(a).plan,a),vor=a.fbVor;
+ if(vor!=null&&vor>=n*2.75){a.fb=vor;delete a.fbVor}
+ if(n&&(+a.fb||0)<n*2.75){a.fbVor=vor??a.fb;a.fb=n*3.25}
+}
+const streifen=(plan,a)=>{const n=RPX(plan).n||0;return n&&a.ort==='B'&&!a.twoWay&&n<4?2:n};
 function renderAssistForm(){
  const a=PR.assist;const f=$('#a-form');let h='';
  for(const d of AF){if(d.w&&!d.w(a))continue;const lbl=typeof d.l==='function'?d.l(a):d.l;
@@ -29,7 +36,7 @@ function renderAssistForm(){
   else if(d.t==='num')h+=`<label>${esc(lbl)}<input type="number" step="0.05" min="0" id="as-${d.k}" data-ak="${d.k}" value="${esc(a[d.k])}"></label>`;
   else if(d.t==='check')h+=`<label class="ck"><input type="checkbox" id="as-${d.k}" data-ak="${d.k}" ${a[d.k]?'checked':''}> ${esc(lbl)}</label>`}
  f.innerHTML=h;
- f.querySelectorAll('[data-ak]').forEach(el=>el.addEventListener('change',()=>{const k=el.dataset.ak;a[k]=el.type==='checkbox'?el.checked:el.type==='number'?parseFloat(el.value)||0:el.value;a.dz=null;renderAssistForm();renderAssistResult();autosave();renderChecks()}));
+ f.querySelectorAll('[data-ak]').forEach(el=>el.addEventListener('change',()=>{const k=el.dataset.ak;a[k]=el.type==='checkbox'?el.checked:el.type==='number'?parseFloat(el.value)||0:el.value;a.dz=null;if(k==='fb')delete a.fbVor;else breitePassend(a);renderAssistForm();renderAssistResult();autosave();renderChecks()}));
 }
 function decide(a){
  const r={plan:null,why:[],st:[],hints:[],gen:undefined,alt:null};
@@ -37,7 +44,7 @@ function decide(a){
  const chk=(v,m,lbl)=>{if(!m)return;const lim=m.exc??m.min;if(v+1e-6<lim)r.st.push(['err',`${lbl||m.label}: ${nf(v)} m – Mindestmaß ${nf(m.min)} m${m.exc?' (Ausnahme '+nf(m.exc)+' m)':''} unterschritten`,m.src]);else if(v+1e-6<m.min)r.st.push(['warn',`${lbl||m.label}: ${nf(v)} m – nur ${m.excNote||'ausnahmsweise'} zulässig (Regel ${nf(m.min)} m)`,m.src]);else r.st.push(['ok',`${lbl||m.label}: ${nf(v)} m ≥ ${nf(m.min)} m`,m.src])};
  const fin=()=>{const rp=RP[r.plan];if(r.gen===undefined)r.gen=rp?rp[3]:null;const X=RPX(r.plan);
   if(r.plan==='B I/2')r.vz=!!a.v208;
-  if(X.sg!=null&&!r.lza&&/B I\/5|B I\/6|B I\/18|B I\/19|C I\/5|C II\/4/.test(r.plan))r.lza=true;
+  if(X.sg!=null)r.lza=true;
   if(X.e)r.hints.push('Engstelle einschließlich der Querabsperrungen max. 50 m; sonst Lichtzeichenanlage (RSA 21 Teil B 2.3.4 bzw. Teil C 2.3.3).');
   if(X.k)r.hints.push('Leitkegel nur bei Tageslicht; bei Dunkelheit wie eine Arbeitsstelle längerer Dauer absichern.');
   return r};
@@ -124,12 +131,12 @@ function renderAssistResult(){
  for(const t of r.hints)h+=`<div class="note">${esc(t)}</div>`;
  if(r.gen){
   const land=r.gen==='land';
-  h+=`<h3 style="margin-top:14px">Auf die Karte zeichnen</h3><div class="frm">${r.gen!=='voll'&&!land?`<label>Abstand Z 123 vor dem Bezugspunkt (m)<input type="number" id="g-dz" min="0" step="1" value="${a.dz??''}"></label>`:''}<label class="ck"><input type="checkbox" id="g-mir" ${a.mirror?'checked':''}> Arbeitsstelle am linken Rand (Zeichnung spiegeln)</label></div><p class="small">${r.gen==='gehweg'||r.gen==='aussen'?'Klicke entlang des Bordsteins in Fahrtrichtung des angrenzenden Fahrstreifens; der Gehweg liegt rechts davon.':'Klicke entlang des Fahrbahnrands in Fahrtrichtung des angrenzenden Fahrstreifens, vom Beginn bis zum Ende des Arbeitsbereichs; die Arbeitsstelle liegt links davon in der Fahrbahn.'}${land?' Die Zeichen werden in 100-m-Schritten bis 400 m vor dem Bezugspunkt gesetzt – den Kartenausschnitt dafür groß genug wählen.':''}</p>`;
+  h+=`<h3 style="margin-top:14px">Auf die Karte zeichnen</h3><div class="frm">${r.gen!=='voll'&&!land?`<label>Abstand Z 123 vor dem Bezugspunkt (m)<input type="number" id="g-dz" min="0" step="1" value="${a.dz??''}"></label>`:''}${X.nm?'':`<label class="ck"><input type="checkbox" id="g-mir" ${a.mirror?'checked':''}> Arbeitsstelle am linken Rand (Zeichnung spiegeln)</label>`}</div><p class="small">${r.gen==='gehweg'||r.gen==='aussen'?'Klicke entlang des Bordsteins in Fahrtrichtung des angrenzenden Fahrstreifens; der Gehweg liegt rechts davon.':'Klicke entlang des Fahrbahnrands in Fahrtrichtung des angrenzenden Fahrstreifens, vom Beginn bis zum Ende des Arbeitsbereichs; '+(X.f==='seitenstreifen'?'der Seitenstreifen mit der Arbeitsstelle liegt rechts davon.':'die Arbeitsstelle liegt links davon in der Fahrbahn.')}${land?' Die Zeichen werden in 100-m-Schritten bis 400 m vor dem Bezugspunkt gesetzt – den Kartenausschnitt dafür groß genug wählen.':''}</p>`;
  }
  h+=`<div class="btns">${r.gen?'<button class="btn y" id="a-gen">Auf Karte aufziehen</button>':'<button class="btn" id="a-draw">Selbst zeichnen</button>'}<button class="btn" id="a-ant">In Antrag übernehmen</button></div>`;
  h+=`<p class="small">Vorschlag nach der Regelplan-Systematik der RSA 21. Regelpläne zeigen Standardfälle und sind an die Örtlichkeit anzupassen (Teil A 1.5 Abs. 3); die Eignung prüft die Straßenverkehrsbehörde.</p></div></div>`;
  el.innerHTML=h;
- const gb=$('#a-gen');if(gb)gb.onclick=()=>{setTool('gen');if(innerWidth<860)$('#map').scrollIntoView({behavior:'smooth'})};
+ if(X.nm)a.mirror=false;const gb=$('#a-gen');if(gb)gb.onclick=()=>{setTool('gen');if(innerWidth<860)$('#map').scrollIntoView({behavior:'smooth'})};
  const db=$('#a-draw');if(db)db.onclick=()=>showTab('draw');
  const gd=$('#g-dz');if(gd)gd.onchange=e=>{a.dz=+e.target.value||0;autosave()};
  const gm=$('#g-mir');if(gm)gm.onchange=e=>{a.mirror=e.target.checked;autosave()};

@@ -12,7 +12,6 @@ $('#an-firma').onclick=async()=>{if(!Object.keys(firma).some(k=>k!=='id'&&k!=='l
 $('#f-open').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{await ladeDatei(f)}catch(err){toast('Datei konnte nicht geöffnet werden: '+err.message)}};
 $('#s-phase').onchange=e=>{gotoPhase(+e.target.value);afterLoad(false)};$('#b-phase').onclick=$('#b-phasen').onclick=phaseDialog;
 $('#b-theme').onclick=()=>{const d=document.documentElement,t=d.dataset.theme==='dark'?'light':'dark';d.dataset.theme=t;try{localStorage.setItem('vzplaner.theme',t)}catch(_){}};
-if(typeof adresseSuchen!=='function')$('#geo').hidden=true;
 $('#b-pdf').onclick=()=>exportPDF();
 $('#b-undo').onclick=undo;$('#b-redo').onclick=redo;
 $('#s-base').onchange=e=>{if(e.target.value==='custom')customBase();else setBase(e.target.value)};
@@ -52,6 +51,7 @@ $('#b-help').onclick=()=>modal(`<h2>Hilfe</h2>
 <li><a href="https://www.soest.de/fileadmin/user_upload/MERKBLATT_21_VAO.pdf" target="_blank" rel="noopener">Kreis Soest: Merkblatt RSA 21</a> (Antragsunterlagen, MVAS-Nachweis)</li>
 <li><a href="https://www.bast.de/DE/Themen/Sicherheit/HF_2/Massnahmen/verkehrszeichen/vz-download.html" target="_blank" rel="noopener">BASt: Liste und Downloads aller Verkehrszeichen (VzKat 2017)</a> (Abbildungen und amtliche Bezeichnungen)</li>
 <li>Kartengrundlage: <a href="https://basemap.de" target="_blank" rel="noopener">basemap.de</a> Web Vektor und Web Raster (BKG und Länder), dargestellt mit MapLibre GL JS</li>
+<li>Adresssuche: Nominatim, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a> (ODbL)</li>
 <li>Hamburg: Luftbild (Digitale Orthophotos, unbelaubt, jeweils neuester Jahrgang) des <a href="https://www.hamburg.de/lgv/" target="_blank" rel="noopener">Landesbetriebs Geoinformation und Vermessung</a>, <a href="https://www.govdata.de/dl-de/by-2-0" target="_blank" rel="noopener">Datenlizenz Deutschland – Namensnennung 2.0</a>. Es zeigt Bordsteine, Fahrstreifen und Markierungen und ist bis 1:250 scharf. basemap.de zeichnet Straßen dagegen nur als Symbol ohne echte Breite.</li><li>Bibliotheken: Leaflet (BSD-2), MapLibre GL JS (BSD-3), jsPDF (MIT), PDF.js (Apache-2.0), dxf-parser (MIT); Schrift Barlow Semi Condensed (SIL OFL 1.1) – lokal ausgeliefert</li></ul><p class="small"><a href="impressum.html" target="_blank" rel="noopener">Impressum</a> · <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutz</a> · <a href="https://github.com/mxngl/vz-planer" target="_blank" rel="noopener">Quelltext</a> · Fassung ${VERSION}</p>`,null,{wide:true});
 document.addEventListener('keydown',e=>{
  const tag=(e.target.tagName||'').toLowerCase(),k=e.key,l=k.toLowerCase(),ctrl=e.ctrlKey||e.metaKey;
