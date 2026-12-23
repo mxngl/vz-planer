@@ -1,9 +1,9 @@
 /* ---------- Druckrahmen & PDF ---------- */
 const PAPER={a3:{W:420,H:297,leg:100},a4:{W:297,H:210,leg:82}};
 function planBox(){const p=PAPER[PR.print.paper]||PAPER.a3;return {x:10,y:10,w:p.W-20-p.leg-6,h:p.H-20}}
-const MASSST=[100,200,250,500,1000,2000,2500,5000,10000,25000];
+const MASSST=[100,200,250,500,1000,2000,2500,5000,10000,25000,50000];
 /* Umleitungen liegen oft weit außerhalb und kommen auf ein eigenes Blatt */
-const isUml=o=>o.type==='route'||(o.type==='sign'&&/^45[4-7]/.test(o.code));
+const isUml=o=>o.type==='route'||!!o.rid;
 const ptsOf=l=>l.flatMap(o=>o.pts||[o.ll]);
 const kern=()=>{const v=PR.objects.filter(sichtbar);const c=v.filter(o=>o.type!=='road'&&o.type!=='text'&&!isUml(o));return c.length?c:v.filter(o=>!isUml(o))};
 const mitteP=pts=>{const c=L.latLngBounds(pts).getCenter();return [c.lat,c.lng]};
@@ -27,7 +27,7 @@ function planSheets(){
  else if(passt(pts,d,3))out=[d];
  else{const u=Object.assign({art:'uebersicht'},fitScale(pts));out=u.scale<=d.scale?[Object.assign(u,{art:'gesamt'})]:[u,d]}
  const uml=PR.objects.filter(o=>sichtbar(o)&&isUml(o));
- if(uml.some(o=>o.type==='route')&&$('#x-uml').checked)out.push(Object.assign({art:'umleitung'},fitScale([...ptsOf(uml),...pts],500)));
+ if(uml.some(o=>o.type==='route')&&$('#x-uml').checked)out.push(Object.assign({art:'umleitung'},fitScale(ptsOf(uml),500)));
  return out}
 const SHN={detail:'Detailplan',gesamt:'Verkehrszeichenplan',uebersicht:'Übersichtsplan',umleitung:'Umleitungsplan'};
 /* Objekte, die auf keinem Planblatt vollständig zu sehen sind */
@@ -113,7 +113,7 @@ async function drawObjectsCanvas(ctx,toPx,pxm,k,{rand=null,inDetail=null,uml=fal
  const objs=PR.objects.filter(sichtbar);const by=t=>objs.filter(o=>o.type===t);
  for(const o of by('road')){const st=ROADST[o.kind]||ROADST.fahrbahn;const rb=ribbon(o.pts,+o.w||3);if(!rb.length)continue;path(rb,true);ctx.fillStyle=st.fill;ctx.fill();ctx.strokeStyle=st.edge;ctx.lineWidth=mm(.25);ctx.stroke();if(o.kind==='fahrbahn'&&o.mid){path(o.pts);ctx.strokeStyle='#fff';ctx.lineWidth=sz(.12,.35);ctx.setLineDash([sz(3,2),sz(6,3)]);ctx.stroke();ctx.setLineDash([])}}
  for(const o of by('area')){path(o.pts,true);const kd=o.kind;if(kd==='arbeit'){ctx.fillStyle='rgba(247,181,0,.45)';ctx.fill();ctx.fillStyle=hatch('#141414');ctx.fill();ctx.strokeStyle='#141414'}else if(kd==='notweg'){ctx.fillStyle='rgba(86,194,123,.35)';ctx.fill();ctx.strokeStyle='#1b7a3c';ctx.setLineDash([mm(1.5),mm(1)])}else if(kd==='sperr'){ctx.fillStyle=hatch(RED,'rgba(193,18,28,.08)');ctx.fill();ctx.strokeStyle=RED;ctx.setLineDash([mm(2),mm(1.2)])}else{ctx.fillStyle='rgba(155,155,155,.35)';ctx.fill();ctx.fillStyle=hatch('#555');ctx.fill();ctx.strokeStyle='#555'}ctx.lineWidth=mm(.3);ctx.stroke();ctx.setLineDash([])}
- if(typeof printRoute==='function')for(const o of by('route'))printRoute(ctx,o,toPx,k);
+ for(const o of by('route'))printRoute(ctx,o,toPx,k);
  for(const o of by('mark')){path(o.pts);ctx.strokeStyle='#efb000';ctx.lineCap='butt';ctx.lineWidth=o.style==='halt'?sz(.5,1.2):sz(.15,.6);if(o.style==='leit')ctx.setLineDash([sz(3,2.5),sz(6,3.5)]);ctx.stroke();ctx.setLineDash([])}
  for(const o of by('schranke')){const gi=o.kind==='gitter';const w=gi?sz(.12,.9):sz(.2,1.3);path(o.pts);ctx.lineCap='butt';ctx.strokeStyle=RED;ctx.lineWidth=w;ctx.stroke();ctx.strokeStyle='#fff';ctx.setLineDash([sz(.5,1.4),sz(.5,1.4)]);ctx.stroke();ctx.setLineDash([]);if(gi){ctx.strokeStyle='#111';ctx.lineWidth=mm(.15);ctx.stroke()}const inf=schrInfo(o);for(const q of lampPos(o,inf.nl)){const [x,y]=toPx(q);ctx.beginPath();ctx.arc(x,y,mm(.55),0,7);ctx.fillStyle=o.lamps==='rot'?'#ff2a2a':'#ffc400';ctx.fill();ctx.lineWidth=mm(.12);ctx.strokeStyle='#111';ctx.stroke()}}
  for(const o of by('baken')){const s=stations(o.pts,o.max);s.pos.forEach((q,i)=>{const [x,y]=toPx(q);const a=s.dirs[i]*D2R;ctx.save();ctx.translate(x,y);ctx.rotate(a);if(isKegel(o)){const r=sz(.2,.8);ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.9,r*.8);ctx.lineTo(-r*.9,r*.8);ctx.closePath();ctx.fillStyle='#ff6a1a';ctx.fill();ctx.strokeStyle='#8a0d14';ctx.lineWidth=mm(.12);ctx.stroke()}else{const l=sz(.6,1.9),w=sz(.2,.75);ctx.fillStyle='#fff';ctx.fillRect(-w/2,-l/2,w,l);ctx.fillStyle=RED;ctx.fillRect(-w/2,-l/2,w,l/3);ctx.fillRect(-w/2,l/6,w,l/3);if(o.kind==='605-40'){ctx.fillRect(-w/2,-l/6,w*.35,l/3)}ctx.strokeStyle='#111';ctx.lineWidth=mm(.12);ctx.strokeRect(-w/2,-l/2,w,l);if(lampOn(o,i,s.pos.length)){ctx.beginPath();ctx.arc(0,-l/2-mm(.35),mm(.4),0,7);ctx.fillStyle='#ffc400';ctx.fill();ctx.stroke()}}ctx.restore()})}
@@ -168,7 +168,7 @@ async function exportPDF(){
   $('#busy-t').textContent='Anlagen werden erstellt …';
   if(an('#x-antrag')){gotoPhase(start);doc.addPage('a4','p');pdfAntrag(doc,T,wrap,blaetter.length)}
   if(an('#x-bom'))for(const i of phasen){gotoPhase(i);doc.addPage('a4','p');pdfBom(doc,T,wrap)}
-  if(an('#x-hv')&&typeof pdfHaltverbot==='function')for(const i of phasen){gotoPhase(i);if(PR.objects.some(o=>o.type==='sign'&&(o.code==='283'||o.code==='286'))){doc.addPage('a4','p');pdfHaltverbot(doc,T,wrap)}}
+  if(an('#x-hv'))for(const i of phasen){gotoPhase(i);if(PR.antrag.hv||hvZeichen().length){doc.addPage('a4','p');pdfHaltverbot(doc,T,wrap)}}
   gotoPhase(start);const blob=doc.output('blob');abschluss();await saveFile(blob,fileBase()+' - Verkehrszeichenplan.pdf');if(hinweise.size)toast([...hinweise][0]);
  }catch(e){gotoPhase(start);abschluss(e)}
  refresh();
@@ -176,6 +176,7 @@ async function exportPDF(){
 const OBJN={area:'Fläche',baken:'Leitbaken/Leitkegel',schranke:'Absperrschranke',mark:'Markierung',dim:'Maß',route:'Umleitung'};
 /* Ein Planblatt: Zeichnung links, Zeichenerklärung und Plankopf rechts */
 async function planBlatt(doc,T,wrap,{sh,det},nr,ges){
+ if(sh.art==='umleitung')return pdfUmleitung(doc,T,wrap,sh,`Blatt ${nr}/${ges}`);
  const pap=PAPER[PR.print.paper]||PAPER.a3,A3=PR.print.paper==='a3',b=planBox(),sc=sh.scale,an=PR.antrag,ph=curPh();
  const {cv,note,f}=await renderPlanCanvas(9,sh,det);
  const usePng=(PR.base==='none'||!!note)&&!(PR.bg&&bgRot);

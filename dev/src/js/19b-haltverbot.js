@@ -34,7 +34,7 @@ function hvChecks(push){
 function pdfHaltverbot(doc,T,wrap){
  const an=PR.antrag,X=18,W=174,zs=hvZeichen();let y=20;
  const seite=()=>{doc.addPage('a4','p');y=20};
- const fett=b=>doc.setFont('helvetica',b?'bold':'normal');
+ const fett=b=>doc.setFont(F,b?'bold':'normal');
  doc.setTextColor(20);fett(1);doc.setFontSize(15);T('Aufstell- und Kontrollprotokoll Haltverbot',X,y);y+=4;doc.setFillColor(247,181,0);doc.rect(X,y,W,1.2,'F');y+=6.5;
  const sec=(t,need=20)=>{if(y+need>282)seite();fett(1);doc.setFontSize(10.5);T(t,X,y);y+=1.5;doc.setDrawColor(20);doc.setLineWidth(.3);doc.line(X,y,X+W,y);y+=4.8;doc.setFontSize(9)};
  // zwei Felder je Zeile; ohne Wert bleibt eine Schreiblinie

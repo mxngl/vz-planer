@@ -79,7 +79,7 @@ function printRoute(ctx,o,toPx,k){
  const len=plen(o.pts),jeder=px>0?len*mm(28)/px:len; // ein Pfeil je 28 mm auf dem Papier
  for(const [q,b] of routeArrows(o.pts,jeder))for(const r of o.gegen?[0,180]:[0]){const [x,y]=toPx(q);ctx.save();ctx.translate(x,y);ctx.rotate((b+r)*D2R);if(o.gegen)ctx.translate(0,-mm(1.3));ctx.beginPath();ctx.moveTo(0,-mm(1.3));ctx.lineTo(mm(.7),mm(.8));ctx.lineTo(0,mm(.35));ctx.lineTo(-mm(.7),mm(.8));ctx.closePath();ctx.fillStyle='#fff';ctx.fill();ctx.restore()}
  const [x,y]=toPx(routeMid(o.pts)),t=routeLabel(o);
- ctx.font=`700 ${mm(2.6)}px Arial, Helvetica, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';const w=ctx.measureText(t).width+mm(2.4);
+ ctx.font=`700 ${mm(2.6)}px "Barlow Semi Condensed", Arial, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';const w=ctx.measureText(t).width+mm(2.4);
  ctx.fillStyle='#fff';ctx.fillRect(x-w/2,y-mm(2),w,mm(4));ctx.strokeStyle=ROUTE_COL;ctx.lineWidth=mm(.3);ctx.strokeRect(x-w/2,y-mm(2),w,mm(4));ctx.fillStyle=ROUTE_COL;ctx.fillText(t,x,y);
  ctx.restore();
 }
@@ -117,14 +117,11 @@ function routeChecks(push){
 
 /* ---------- Umleitungsplan als eigenes Blatt: Übersicht mit nummerierten Standorten, rechts die Zeichenliste ----------
    Zeichnet auf die aktuelle Seite (Querformat, PR.print.paper) und hängt bei langen Listen Folgeseiten in A4 an. */
-const ROUTE_SC=[500,1000,1500,2000,2500,5000,7500,10000,15000,20000,25000,50000];
-async function pdfUmleitung(doc,T,wrap){
+async function pdfUmleitung(doc,T,wrap,sh=planSheets().find(s=>s.art==='umleitung'),blatt=''){
  const routes=PR.objects.filter(o=>o.type==='route'&&o.pts.length>1);if(!routes.length)return;
  const pap=PAPER[PR.print.paper]||PAPER.a3,A3=pap===PAPER.a3,b=planBox(),k=7,Wp=Math.round(b.w*k),Hp=Math.round(b.h*k);
  const signs=[];routes.forEach(r=>signsOfRoute(r).sort((a,c)=>(a.rr||0)-(c.rr||0)||a.rs-c.rs).forEach(z=>signs.push([z,r])));
- const bd=L.latLngBounds([...routes.flatMap(r=>r.pts),...signs.map(([z])=>z.ll)]),ce=bd.getCenter(),c=[ce.lat,ce.lng];
- const bw=dist([c[0],bd.getWest()],[c[0],bd.getEast()]),bh=dist([bd.getSouth(),c[1]],[bd.getNorth(),c[1]]);
- const need=Math.max(bw*1000/(b.w-24),bh*1000/(b.h-34)),sc=ROUTE_SC.find(s=>s>=need)||Math.ceil(need/10000)*10000;
+ const {c,scale:sc}=sh;
  const hw=b.w*sc/2000,hh=b.h*sc/2000,f={nw:toLL([-hw,hh],c),se:toLL([hw,-hh],c),hw,hh};
  const cv=document.createElement('canvas');cv.width=Wp;cv.height=Hp;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,Wp,Hp);
  const P=q=>map.project(L.latLng(q[0],q[1]),22),a=P(f.nw),e=P(f.se),toPx=q=>{const p=P(q);return [(p.x-a.x)*Wp/(e.x-a.x),(p.y-a.y)*Hp/(e.y-a.y)]};
@@ -138,32 +135,32 @@ async function pdfUmleitung(doc,T,wrap){
  signs.forEach(([z],i)=>{const [x,y]=toPx(z.ll),w=(z.rot+90)*D2R;let best=null;
   for(let ring=0;ring<6&&!best;ring++)for(const dw of [0,.6,-.6,1.2,-1.2,2,-2,Math.PI]){const d=(4+ring*4.8)*k,q=[x+Math.sin(w+dw)*d,y-Math.cos(w+dw)*d];if(q[0]>r&&q[1]>r&&q[0]<Wp-r&&q[1]<Hp-r&&!belegt.some(m=>Math.hypot(m[0]-q[0],m[1]-q[1])<2.15*r)){best=q;break}}
   best=best||[x,y];belegt.push(best);ctx.strokeStyle='#111';ctx.lineWidth=.2*k;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(...best);ctx.stroke();ctx.beginPath();ctx.arc(x,y,.6*k,0,7);ctx.fillStyle='#111';ctx.fill();
-  ctx.beginPath();ctx.arc(...best,r,0,7);ctx.fillStyle='#f7b500';ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font=`700 ${2.5*k}px Arial, Helvetica, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),...best)});
+  ctx.beginPath();ctx.arc(...best,r,0,7);ctx.fillStyle='#f7b500';ctx.fill();ctx.stroke();ctx.fillStyle='#111';ctx.font=`700 ${2.5*k}px "Barlow Semi Condensed", Arial, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),...best)});
  const png=PR.base==='none'||!!note;doc.addImage(png?cv.toDataURL('image/png'):cv.toDataURL('image/jpeg',.9),png?'PNG':'JPEG',b.x,b.y,b.w,b.h,undefined,'FAST');
  doc.setDrawColor(20);doc.setTextColor(20);doc.setLineWidth(.4);doc.rect(b.x,b.y,b.w,b.h);
  // Nordpfeil und Maßstabsleiste
- const nx=b.x+b.w-9,ny=b.y+7;doc.setFillColor(255,255,255);doc.rect(nx-5,ny-5,10,17,'F');doc.setFillColor(20,20,20);doc.triangle(nx,ny-3,nx+3.5,ny+7,nx,ny+5,'F');doc.triangle(nx,ny-3,nx-3.5,ny+7,nx,ny+5,'S');doc.setFont('helvetica','bold');doc.setFontSize(9);T('N',nx,ny+11,{align:'center'});
+ const nx=b.x+b.w-9,ny=b.y+7;doc.setFillColor(255,255,255);doc.rect(nx-5,ny-5,10,17,'F');doc.setFillColor(20,20,20);doc.triangle(nx,ny-3,nx+3.5,ny+7,nx,ny+5,'F');doc.triangle(nx,ny-3,nx-3.5,ny+7,nx,ny+5,'S');doc.setFont(F,'bold');doc.setFontSize(9);T('N',nx,ny+11,{align:'center'});
  const m=[10,20,50,100,200,500,1000,2000].find(v=>v*1000/sc>=25)||5000,bl=m*1000/sc,sx=b.x+5,sy=b.y+b.h-7;doc.setFillColor(255,255,255);doc.rect(sx-3,sy-5,bl+31,10,'F');for(let i=0;i<4;i++){const g=i%2?255:20;doc.setFillColor(g,g,g);doc.rect(sx+i*bl/4,sy,bl/4,1.6,'FD')}doc.setFontSize(7.5);T('0',sx,sy-1.2,{align:'center'});T(m+' m',sx+bl,sy-1.2,{align:'center'});T('M 1:'+sc,sx+bl+5,sy+1.6);
  // rechte Spalte: Kopf unten, Zeichenliste darüber
  const an=PR.antrag,cx=b.x+b.w+6,cw=pap.leg,rows=[['Maßnahme',an.art||PR.name],['Ort',[[an.str,an.hnr].filter(Boolean).join(' '),an.ortsteil,an.ort].filter(Boolean).join(', ')],['Umleitung',routes.map(o=>routeLabel(o).replace('Umleitung ','')+(o.gegen?', beide Richtungen':'')).join('; ')],['Zeitraum',an.von||an.bis?deDate(an.von)+' bis '+deDate(an.bis):''],['Antragsteller',[an.firma,an.f_tel].filter(Boolean).join(', ')],['Maßstab','1:'+sc+' (Druck '+PR.print.paper.toUpperCase()+' quer)'],['Verfasser',an.verf||''],['Datum',deDate(an.datum||todayISO())]];
  const fs=A3?8:7,lh=A3?3.4:3;doc.setFontSize(fs);const zl=rows.map(([kk,v])=>[kk,wrap(v||'–',cw-29).slice(0,3)]),bhv=A3?22:18;
  const att=baseAttrText();doc.setFontSize(6);const foot=wrap((att?'Kartengrundlage: '+att+'. ':'')+'Verkehrszeichen: BASt (VzKat). Entfernungen ab Beginn der Umleitungsstrecke.',cw-6);doc.setFontSize(fs);
  const hk=14+zl.reduce((s,q)=>s+q[1].length*lh+2.2,0)+bhv+foot.length*2.4+5,ty=b.y+b.h-hk;
- doc.setLineWidth(.4);doc.rect(cx,ty,cw,hk);doc.setFillColor(20,20,20);doc.rect(cx,ty,cw,9,'F');doc.setTextColor(255);doc.setFontSize(12);T('Umleitungsplan',cx+3,ty+6.2);doc.setFontSize(8);T(an.planno?'Plan-Nr. '+an.planno:'',cx+cw-3,ty+6,{align:'right'});doc.setTextColor(20);doc.setFontSize(fs);
- let y=ty+13;for(const [kk,ls] of zl){doc.setFont('helvetica','bold');T(kk,cx+3,y);doc.setFont('helvetica','normal');T(ls,cx+26,y);y+=ls.length*lh+2.2;doc.setDrawColor(200);doc.setLineWidth(.2);doc.line(cx+2,y-lh-.7,cx+cw-2,y-lh-.7)}
- doc.setDrawColor(20);doc.setLineWidth(.3);doc.rect(cx+3,y-1.5,cw-6,bhv);doc.setFont('helvetica','bold');doc.setFontSize(7);T('Vermerk der Straßenverkehrsbehörde',cx+5,y+2.5);doc.setFont('helvetica','normal');doc.setFontSize(6.5);T('Dienstsiegel / Unterschrift',cx+cw-5,y+bhv-4,{align:'right'});y+=bhv+1.5;doc.setFontSize(6);T(foot,cx+3,y);
+ doc.setLineWidth(.4);doc.rect(cx,ty,cw,hk);doc.setFillColor(20,20,20);doc.rect(cx,ty,cw,9,'F');doc.setTextColor(255);doc.setFontSize(12);T('Umleitungsplan',cx+3,ty+6.2);doc.setFontSize(8);T([an.planno&&'Plan-Nr. '+an.planno,blatt].filter(Boolean).join('  ·  '),cx+cw-3,ty+6,{align:'right'});doc.setTextColor(20);doc.setFontSize(fs);
+ let y=ty+13;for(const [kk,ls] of zl){doc.setFont(F,'bold');T(kk,cx+3,y);doc.setFont(F,'normal');T(ls,cx+26,y);y+=ls.length*lh+2.2;doc.setDrawColor(200);doc.setLineWidth(.2);doc.line(cx+2,y-lh-.7,cx+cw-2,y-lh-.7)}
+ doc.setDrawColor(20);doc.setLineWidth(.3);doc.rect(cx+3,y-1.5,cw-6,bhv);doc.setFont(F,'bold');doc.setFontSize(7);T('Vermerk der Straßenverkehrsbehörde',cx+5,y+2.5);doc.setFont(F,'normal');doc.setFontSize(6.5);T('Dienstsiegel / Unterschrift',cx+cw-5,y+bhv-4,{align:'right'});y+=bhv+1.5;doc.setFontSize(6);T(foot,cx+3,y);
  if(note){doc.setFontSize(7);doc.setTextColor(150,20,20);T(note,b.x+2,b.y+b.h+4);doc.setTextColor(20)}
  // Zeichenliste
  let X=cx,W=cw,bis=ty-3;y=b.y;
- const kopf=t=>{doc.setFillColor(247,181,0);doc.rect(X,y,W,8,'F');doc.setFont('helvetica','bold');doc.setFontSize(10.5);T(t,X+3,y+5.6);y+=11};
+ const kopf=t=>{doc.setFillColor(247,181,0);doc.rect(X,y,W,8,'F');doc.setFont(F,'bold');doc.setFontSize(10.5);T(t,X+3,y+5.6);y+=11};
  kopf('Zeichen der Umleitung');
- if(sperr.length){doc.setFillColor(193,18,28);doc.rect(X+.5,y-.5,5,3,'F');doc.setFont('helvetica','normal');doc.setFontSize(fs);T('Arbeitsstelle / gesperrter Bereich',X+8,y+2);y+=5.5}
- if(!signs.length){doc.setFont('helvetica','normal');doc.setFontSize(fs);T('Noch keine Zeichen gesetzt.',X,y+3)}
+ if(sperr.length){doc.setFillColor(193,18,28);doc.rect(X+.5,y-.5,5,3,'F');doc.setFont(F,'normal');doc.setFontSize(fs);T('Arbeitsstelle / gesperrter Bereich',X+8,y+2);y+=5.5}
+ if(!signs.length){doc.setFont(F,'normal');doc.setFontSize(fs);T('Noch keine Zeichen gesetzt.',X,y+3)}
  for(let i=0;i<signs.length;i++){const [z,ro]=signs[i],img=await rasterSign(z,140);let ih=9,iw=ih/img.ar;if(iw>11){iw=11;ih=iw*img.ar}
-  doc.setFont('helvetica','normal');doc.setFontSize(fs);const zu=(z.zz||[]).map(q=>q.code==='ZZ'?q.text:'Z '+vzNo(q)).join(', ');
+  doc.setFont(F,'normal');doc.setFontSize(fs);const zu=(z.zz||[]).map(q=>q.code==='ZZ'?q.text:'Z '+vzNo(q)).join(', ');
   const t=[...wrap('Z '+vzNo(z)+' '+signName(z)+(zu?', Zusatz „'+zu+'“':''),W-22),...wrap((routes.length>1?(ro.nr||'')+', ':'')+'bei '+nf(z.rs,0)+' m'+(ro.gegen?(z.rr?', Gegenrichtung':', Hinrichtung'):''),W-22)];
-  const h=Math.max(ih+1.5,t.length*lh+2);if(y+h>bis){doc.addPage('a4','p');X=18;W=174;y=18;bis=280;kopf('Zeichen der Umleitung (Fortsetzung)');doc.setFont('helvetica','normal');doc.setFontSize(fs)}
-  doc.setDrawColor(20);doc.setLineWidth(.2);doc.setFillColor(247,181,0);doc.circle(X+2.5,y+h/2-.7,2.3,'FD');doc.setFont('helvetica','bold');doc.setFontSize(7);T(String(i+1),X+2.5,y+h/2+.2,{align:'center'});doc.setFont('helvetica','normal');doc.setFontSize(fs);
+  const h=Math.max(ih+1.5,t.length*lh+2);if(y+h>bis){doc.addPage('a4','p');X=18;W=174;y=18;bis=280;kopf('Zeichen der Umleitung (Fortsetzung)');doc.setFont(F,'normal');doc.setFontSize(fs)}
+  doc.setDrawColor(20);doc.setLineWidth(.2);doc.setFillColor(247,181,0);doc.circle(X+2.5,y+h/2-.7,2.3,'FD');doc.setFont(F,'bold');doc.setFontSize(7);T(String(i+1),X+2.5,y+h/2+.2,{align:'center'});doc.setFont(F,'normal');doc.setFontSize(fs);
   doc.addImage(img.url,'PNG',X+12-iw/2,y,iw,ih);T(t,X+20,y+2.6);y+=h;doc.setDrawColor(215);doc.line(X,y-.7,X+W,y-.7);y+=.6}
- doc.setDrawColor(20);
+ doc.setDrawColor(20);return note;
 }

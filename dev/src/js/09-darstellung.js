@@ -29,7 +29,7 @@ function drawObj(o){
   case 'sign':case 'lsa':{const m=L.marker(o.ll,{icon:signIcon(o,sel),draggable:solo&&tool.id==='select'&&frei(o),keyboard:false,title:'Z '+signNo(o)+' – '+signName(o),zIndexOffset:sel?1000:0});m.on('dragstart',()=>snap());m.on('drag',e=>{const q=e.target.getLatLng();o.ll=[q.lat,q.lng];placeRotHandle(o)});m.on('dragend',()=>{refresh()});m.addTo(g);break}
   case 'text':{L.marker(o.ll,{keyboard:false,draggable:solo&&tool.id==='select'&&frei(o),icon:L.divIcon({className:'txl'+(sel?' sel':''),iconSize:[0,0],html:`<span style="font-size:${Math.round((+o.size||3)*4.5)}px">${esc(o.text||'Text')}</span>`})}).on('dragstart',()=>snap()).on('dragend',e=>{const q=e.target.getLatLng();o.ll=[q.lat,q.lng];refresh()}).addTo(g);break}
  }
- if(typeof drawRoute==='function'&&o.type==='route')drawRoute(o,g,sel);
+ if(o.type==='route')drawRoute(o,g,sel);
  g.on('click',e=>{if(tool.id!=='select')return;if(e.originalEvent)L.DomEvent.stopPropagation(e.originalEvent);if(zug.eben||!frei(o))return;const ev=e.originalEvent||{};select(o.id,ev.shiftKey||ev.ctrlKey||ev.metaKey,ev.altKey)});
  g.on('mousedown',e=>{if(tool.id==='select'&&selIds.has(o.id)&&frei(o)&&(o.pts||selIds.size>1))zugStart(e)});
  return g;

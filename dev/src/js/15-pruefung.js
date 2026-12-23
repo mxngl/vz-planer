@@ -31,6 +31,7 @@ function runChecks(){
  if(obs.length){const f=nichtGedruckt();if(f.length)push('err',`${f.length} ${f.length===1?'Objekt fehlt':'Objekte fehlen'} im PDF, weil ${f.length===1?'es':'sie'} außerhalb des Druckrahmens ${f.length===1?'liegt':'liegen'}. Unter „Ausgabe“ die Blätter auf „bei Bedarf mit Übersicht“ stellen.`,'Ausgabe',f[0].id);
   const d=planSheets().find(s=>s.art==='detail'||s.art==='gesamt');if(PR.print.mode==='auto'&&d&&d.scale>250&&areas.length)push('info',`Der Detailplan hat den Maßstab 1:${d.scale}. Hamburg wünscht 1:250. Bei langen Arbeitsstellen den Plan auf Bauphasen oder Abschnitte aufteilen.`,'Merkblatt Verkehrszeichenplan Hamburg (11/2025)');
   const h=EBENEN.filter(([k])=>lay(k).h&&obs.some(o=>ebene(o)===k));if(h.length)push('warn','Ausgeblendete Ebenen fehlen im PDF: '+h.map(x=>x[1]).join(', '),'Grundlage, Ebenen')}
+ routeChecks(push);hvChecks(push);
  const an=PR.antrag;const miss=AREQ.filter(([k])=>!String(an[k]||'').trim()).map(x=>x[1]);
  if(miss.length)push('warn','Antrag unvollständig: '+miss.join(', '),'§ 45 Abs. 6 StVO, RSA 21 Teil A 1.4');else push('ok','Pflichtangaben im Antrag vollständig','');
  if(an.v_mvas){const days=daysFrom(an.v_mvas,todayISO());if(days>3*365)push('warn','MVAS-Nachweis älter als 3 Jahre – viele Behörden verlangen einen aktuellen Nachweis.','z. B. Merkblatt Kreis Soest zur RSA 21')}

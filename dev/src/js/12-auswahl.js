@@ -9,7 +9,7 @@ function select(id,dazu,gruppe){
  if(dazu){const n=new Set(selIds);if(n.has(id)&&!gruppe)ids.forEach(x=>n.delete(x));else ids.forEach(x=>n.add(x));return selectMany([...n])}
  selectMany(ids)}
 const alleWaehlen=()=>selectMany(PR.objects.filter(o=>frei(o)&&o.type!=='road').map(o=>o.id));
-function loescheAuswahl(){const n=selIds.size;if(!n)return;snap();PR.objects=PR.objects.filter(o=>!selIds.has(o.id));waehle(null);refresh();if(n>1)toast(n+' Objekte gelöscht (Strg+Z macht es rückgängig)')}
+function loescheAuswahl(){const n=selIds.size;if(!n)return;snap();PR.objects=PR.objects.filter(o=>!selIds.has(o.id)&&!selIds.has(o.rid));waehle(null);refresh();if(n>1)toast(n+' Objekte gelöscht (Strg+Z macht es rückgängig)')}
 function aendereAuswahl(f){snap();auswahl().forEach(f);refresh()}
 
 /* Zwischenablage: gilt auch für andere Projekte und Tabs dieses Browsers */
@@ -55,7 +55,7 @@ function renderProps(){
   case 'mark':title='Gelbe Markierung';body+=`<label>Art<select data-k="style">${opt(Object.entries(MARKN),o.style)}</select></label>`+meta('Länge '+nf(plen(o.pts),1)+' m');break;
   case 'dim':{const v=dist(o.pts[0],o.pts[1]);const st=dimStatus(o,v);title='Restbreite';body+=`<label>Kategorie<select data-k="cat">${opt(DIMCATS,o.cat)}</select></label>`+meta(`<b>${nf(v)} m</b>`+(st.m?` · Mindestmaß ${nf(st.m.min)} m${st.m.exc?' (Ausnahme '+nf(st.m.exc)+' m)':''} · ${st.s==='ok'?'eingehalten':st.s==='warn'?'nur als Ausnahme':'unterschritten'}<br><span class="small">${esc(st.m.src)}</span>`:''));break}
  }
- if(o.type==='route'){title='Umleitung';if(typeof propsRoute==='function')body+=propsRoute(o,meta)}
+ if(o.type==='route'){title='Umleitung '+esc(o.nr||'');body+=routeProps(o)}
  body+=`<div class="btns"><button class="btn" id="pp-dup">Duplizieren</button>${o.grp?'<button class="btn" id="pp-grp">Ganze Gruppe</button>':''}<button class="btn r" id="pp-del">Löschen</button></div>`;
  box.innerHTML=`<h3><span>${title}</span><button id="pp-x" aria-label="Schließen">×</button></h3><div class="pp">${body}</div>`;
  box.hidden=false;
@@ -63,6 +63,7 @@ function renderProps(){
  const r=$('#pp-rot');if(r){let taken=false;const setR=v=>{o.rot=((Math.round(v)%360)+360)%360;$('#pp-rotn').value=o.rot;r.value=o.rot;redrawObj(o);placeRotHandle(o)};r.addEventListener('input',()=>{if(!taken){snap();taken=true}setR(+r.value)});r.addEventListener('change',()=>{taken=false;refresh()});$('#pp-rotn').addEventListener('change',e=>{snap();setR(+e.target.value||0);refresh()});$('#pp-rl').onclick=()=>{snap();setR((o.rot||0)-15);refresh()};$('#pp-rr').onclick=()=>{snap();setR((o.rot||0)+15);refresh()}}
  box.querySelectorAll('[data-zzdel]').forEach(b=>b.onclick=()=>{snap();o.zz.splice(+b.dataset.zzdel,1);refresh()});
  const za=$('#zz-addb');if(za)za.onclick=async()=>{const c=$('#zz-add').value;let z={code:c,v:''};if(c==='ZZ'){const t=await modal('<h2>Zusatzzeichen</h2><div class="frm"><label>Text (max. 2 Zeilen)<input type="text" data-ret value="Mo–Fr 7–17 h"></label></div>',[['Übernehmen','__input','y'],['Abbrechen',null,'']]);if(!t)return;z.text=t}snap();o.zz=o.zz||[];o.zz.push(z);refresh()};
+ if(o.type==='route')bindRouteProps(o);
  $('#pp-x').onclick=()=>select(null);
  $('#pp-del').onclick=loescheAuswahl;
  $('#pp-dup').onclick=duplizieren;

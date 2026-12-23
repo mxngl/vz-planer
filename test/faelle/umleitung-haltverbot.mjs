@@ -3,7 +3,7 @@
 const HILFE = `const P_=(x,y)=>toLL([x,y],[53.55,10]);const route=(p,o)=>Object.assign(newRoute(p.map(q=>P_(...q))),{id:'r1'},o||{});`;
 const codes = z => z.map(s => s.code + s.v + (s.m ? '@' + s.m : ''));
 const imSpiel = (p, code) => p.app(`(()=>{${HILFE}${code}})()`);
-const pdf = (p, aufruf) => imSpiel(p, `return (async()=>{setBase('none');const doc=new window.jspdf.jsPDF({orientation:'landscape',unit:'mm',format:PR.print.paper,compress:false});
+const pdf = (p, aufruf) => imSpiel(p, `return (async()=>{setBase('none');const doc=await pdfDoc();
   const texte=[];const T=(s,x,y,o)=>{for(const t of [].concat(s))texte.push([pdfs(t),doc.getCurrentPageInfo().pageNumber,x,y]);doc.text(Array.isArray(s)?s.map(pdfs):pdfs(s),x,y,o)};const wrap=(s,w)=>doc.splitTextToSize(pdfs(s),w);
   ${aufruf};return {seiten:doc.getNumberOfPages(),texte}})()`);
 

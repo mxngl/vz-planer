@@ -1,6 +1,6 @@
 /* ---------- Seitenleiste ---------- */
 function showTab(t){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.t===t)));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t));renderFrame()}
-const TASTE={select:'V',road:'S',area:'A',baken:'B',kegel:'K',schranke:'Q',dim:'M',text:'T'};
+const TASTE={select:'V',road:'S',area:'A',baken:'B',kegel:'K',schranke:'Q',dim:'M',text:'T',route:'U'};
 function renderTools(){
  const el=$('#tools'),trenn=['select','notweg','gitter','lsa'];
  el.innerHTML=TOOLS.map(t=>`<button data-tool="${t.id}" aria-label="${esc(t.l)}" data-tip="${esc(t.l)}${TASTE[t.id]?'  ('+TASTE[t.id]+')':''}" aria-pressed="${tool.id===t.id}"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">${t.i}</svg></button>${trenn.includes(t.id)?'<hr>':''}`).join('');
