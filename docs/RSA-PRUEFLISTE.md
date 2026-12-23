@@ -12,6 +12,7 @@ Mit diesen Werten rechnet die App. Sie müssen vor einer Veröffentlichung von e
 | ☐ | B | Überholfahrstreifen | 2,75 m |  | RSA 21 Teil B 2.2.2 (2) |
 | ☐ | B | Restfahrbahn bei Begegnungsverkehr | 5,70 m |  | RSA 21 Teil B 2.2.2 (3) |
 | ☐ | B | Restfahrbahn bei Wechselverkehr | 3,00 m |  | RSA 21 Teil B 2.2.2 (4) |
+| ☐ | B | Restfahrbahn im Kreisverkehr | 3,00 m |  | RSA 21 Regelpläne B I/16, B I/17, B IV/4 |
 | ☐ | B | Gehweg | 1,30 m | 1,00 m (nur an kurzen Engstellen) | RSA 21 Teil B 2.4.2 |
 | ☐ | B | Gehweg, Radverkehr frei | 1,50 m | 1,30 m (nur an kurzen Engstellen) | RSA 21 Teil B 2.4.2 |
 | ☐ | B | Radweg | 1,50 m | 1,30 m (nur an kurzen Engstellen) | RSA 21 Teil B 2.4.2 |
@@ -20,6 +21,7 @@ Mit diesen Werten rechnet die App. Sie müssen vor einer Veröffentlichung von e
 | ☐ | C | Fahrstreifen | 3,00 m |  | RSA 21 Teil C 2.2.2 |
 | ☐ | C | Restfahrbahn bei Begegnungsverkehr | 6,00 m |  | RSA 21 Teil C 2.2.2 (1) |
 | ☐ | C | Restfahrbahn bei Wechselverkehr | 3,00 m |  | RSA 21 Teil C 2.2.2, Regelpläne C I/4, C I/5 |
+| ☐ | C | Restfahrbahn im Kreisverkehr | 3,00 m |  | RSA 21 Regelpläne C I/12, C I/13, C II/8 |
 
 ## Größte Längsabstände
 
@@ -202,6 +204,8 @@ Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichena
 
 - [ ] Z 123 eigene Richtung: 50 bis 70 m
 - [ ] Leitelemente längs höchstens: 5 m
+- [ ] Restfahrbahn mindestens: 3,00 m
+- [ ] Signalgeber eigene Richtung: 20 bis 30 m
 - [ ] Zeichen: Z 123 in 50–70 m an jeder Zufahrt; Signalgeber mit Haltlinie 20–30 m vor dem Bezugspunkt
 - [ ] Ausführung: Längsabsperrung auf dem Knotenpunktarm durch doppelseitige Leitbaken, max. 5 m. Kreisfahrbahn mind. 3,0 m; Befahrbarkeit mit Schleppkurven prüfen. Signalpläne beifügen.
 
@@ -211,6 +215,8 @@ Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichena
 
 - [ ] Z 123 eigene Richtung: 50 bis 70 m
 - [ ] Leitelemente längs höchstens: 5 m
+- [ ] Restfahrbahn mindestens: 3,00 m
+- [ ] Signalgeber eigene Richtung: 20 bis 30 m
 - [ ] Zeichen: Z 123 in 50–70 m an jeder Zufahrt; Signalgeber 20–30 m; Z 250; Z 357-51 an der vorgelagerten Kreuzung; Z 1000-12/-22
 - [ ] Ausführung: Querabsperrung auf der Fahrbahn durch Absperrschrankengitter mit 5 roten Warnleuchten; Längsabsperrung doppelseitige Leitbaken mit Warnleuchten, max. 5 m. Gehweg-Querabsperrung mit mind. 2 gelben Warnleuchten.
 
@@ -548,8 +554,11 @@ Zweistreifige Fahrbahn mit Kreisverkehr – Verkehrsregelung durch Lichtzeichena
 
 - [ ] Z 123 eigene Richtung: 400 m
 - [ ] Leitelemente längs höchstens: 12 m
+- [ ] Restfahrbahn mindestens: 3,00 m
+- [ ] Signalgeber eigene Richtung: 20 m
 - [ ] Zeichen: Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 300 m, Z 131 in 200 m an den betroffenen Zufahrten
 - [ ] Ausführung: Längsabsperrung auf dem Knotenpunktarm doppelseitige Leitbaken max. 12 m, auf der Kreisfahrbahn einseitige Leitbaken max. 5 m. Signalgeber 20 m vor dem Bezugspunkt. Kreisfahrbahn mind. 3,00 m.
+- [ ] Zeichenfolge eigene Richtung: 400 m: Z 123; 300 m: Z 274-50; 200 m: Z 131
 
 ### C I/13
 
@@ -557,8 +566,11 @@ Zweistreifige Fahrbahn mit Kreisverkehr – Sperrung, Verkehrsregelung durch Lic
 
 - [ ] Z 123 eigene Richtung: 400 m
 - [ ] Leitelemente längs höchstens: 3 m
+- [ ] Restfahrbahn mindestens: 3,00 m
+- [ ] Signalgeber eigene Richtung: 0 m
 - [ ] Zeichen: Z 123 mit Z 1004-30 in 400 m, Z 274-50 in 300 m, Z 131 in 200 m; Z 250 an der Sperrung; Z 357
 - [ ] Ausführung: Längsabsperrung doppelseitige Leitbaken mit Warnleuchten, max. 3 m; Querabsperrung Absperrschranken mit 5 roten Warnleuchten. Z 357 an der vorgelagerten Kreuzung.
+- [ ] Zeichenfolge eigene Richtung: 400 m: Z 123; 300 m: Z 274-50; 200 m: Z 131
 
 ### C II/1
 

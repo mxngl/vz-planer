@@ -3,7 +3,7 @@
    die Objekte der übrigen Bauphasen liegen in PR.ph[i].objects (bei der aktuellen steht dort null). */
 function newProject(){return {v:2,id:uid()+uid(),name:'Neuer Verkehrszeichenplan',view:{c:[53.5503,10.0007],z:18},base:'bm_farbe',custom:{url:'',layer:'',wms:false,attr:''},objects:[],bg:null,cad:null,
  ph:[{id:uid(),name:'Bauphase 1',von:'',bis:'',objects:null,c:null}],pi:0,
- assist:{ort:'B',dauer:'lang',bereich:'fahrbahn',fbtyp:'zwei',mass:'auto',reg:'lza',fuss:false,gr:'geh_notweg',kurz:'einengung',creg:'vz',ckurz:'beschilderung',fb:6.5,ab:2.5,gw:2.5,nw:1.5,tempo:'',twoWay:true,mirror:false,dz:null},
+ assist:{ort:'B',dauer:'lang',bereich:'fahrbahn',fbtyp:'zwei',mass:'auto',reg:'lza',fuss:false,gr:'geh_notweg',kurz:'einengung',creg:'vz',ckurz:'beschilderung',fb:6.5,ab:2.5,kb:2,gw:2.5,nw:1.5,tempo:'',twoWay:true,mirror:false,dz:null},
  antrag:{ort:'Hamburg',grund:'a1',datum:todayISO(),ortslage:'innerorts'},
  print:{mode:'auto',paper:'a3',scale:250,sym:8,frame:false,c:null},ui:{sym:34,labels:true,snap:true,lay:{}}}}
 let PR=newProject();

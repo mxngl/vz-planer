@@ -15,7 +15,7 @@ const TOOLS=[
  {id:'text',l:'Text',i:'<text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" fill="currentColor">T</text>'},
  {id:'measure',l:'Messen',i:'<path d="M3 16l13-13 5 5-13 13z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2" stroke="currentColor" stroke-width="1.5"/>'}
 ];
-const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Umleitung in Fahrtrichtung klicken: auf der Zufahrt vor dem ersten Abbiegen beginnen, an jeder Kreuzung mit Richtungswechsel klicken. Doppelklick/Enter beendet und setzt die Zeichen.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
+const TDEF={road:{min:2,hint:'Mittellinie der Straße klicken. Doppelklick/Enter beendet.'},area:{min:3,hint:'Eckpunkte des Arbeitsbereichs klicken. Doppelklick/Enter schließt die Fläche.'},notweg:{min:3,hint:'Eckpunkte der Fläche klicken. Doppelklick/Enter schließt.'},baken:{min:2,hint:'Linie der Leitbaken klicken – Baken werden im zulässigen Abstand verteilt.'},kegel:{min:2,hint:'Linie der Leitkegel klicken.'},schranke:{min:2,hint:'Linie der Absperrschranke klicken.'},gitter:{min:2,hint:'Linie des Absperrschrankengitters klicken.'},mark:{min:2,hint:'Verlauf der gelben Markierung klicken.'},dim:{min:2,n:2,hint:'Zwei Punkte quer zur Fahrbahn klicken (z. B. Leitbake bis Bordstein).'},measure:{min:2,n:2,hint:'Zwei Punkte klicken – Abstand wird angezeigt.'},calib:{min:2,n:2,hint:'Zwei Punkte im Bild mit bekanntem Abstand klicken.'},kreis:{min:3},gen:{min:2,hint:'Entlang des Fahrbahnrands bzw. Bordsteins in Fahrtrichtung klicken (Anfang → Ende der Arbeitsstelle). Doppelklick/Enter beendet.'},sign:{pt:true},lsa:{pt:true,hint:'Standort der Baustellenampel klicken.'},text:{pt:true,hint:'Position des Textes klicken.'},route:{min:2,hint:'Umleitung in Fahrtrichtung klicken: auf der Zufahrt vor dem ersten Abbiegen beginnen, an jeder Kreuzung mit Richtungswechsel klicken. Doppelklick/Enter beendet und setzt die Zeichen.'},vorlage:{hint:'Einfügepunkt der Vorlage klicken.'}};
 function setTool(t){
  tool=typeof t==='string'?{id:t}:t;draft=[];draftLayer.clearLayers();if(tool.id!=='select'&&selIds.size)select(null);
  const d=TDEF[tool.id]||{};
@@ -23,7 +23,7 @@ function setTool(t){
  document.querySelectorAll('#tools button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool.id)));
  document.querySelectorAll('.lgrid button').forEach(b=>b.setAttribute('aria-pressed',String(tool.id==='sign'&&b.dataset.code===tool.code)));
  const h=$('#hint');
- if(tool.id==='select'){h.hidden=true}else{h.hidden=false;$('#hint-t').textContent=tool.id==='sign'?`Z ${tool.code==='ZZ'?'(Zusatzzeichen)':tool.code} ${CATM[tool.code]?CATM[tool.code].name:''}: Standort klicken. Danach mit dem gelben Griff oder Taste R drehen.`:(d.hint||'');$('#hint-done').hidden=!(d.min&&!d.n)}
+ if(tool.id==='select'){h.hidden=true}else{h.hidden=false;$('#hint-t').textContent=tool.id==='kreis'?kreisSchritt(kreisPlan(),0):tool.id==='sign'?`Z ${tool.code==='ZZ'?'(Zusatzzeichen)':tool.code} ${CATM[tool.code]?CATM[tool.code].name:''}: Standort klicken. Danach mit dem gelben Griff oder Taste R drehen.`:(d.hint||'');$('#hint-done').hidden=!(d.min&&!d.n)}
  renderHandles();
  if(tool.id==='select'){auswahl().forEach(redrawObj)}
 }
@@ -36,7 +36,8 @@ function snapLL(e){
  return best?[best[0],best[1]]:[e.latlng.lat,e.latlng.lng];
 }
 function drawDraft(cur){
- draftLayer.clearLayers();if(!draft.length)return;
+ draftLayer.clearLayers();if(tool.id==='kreis'&&!draft.length)$('#hint-t').textContent=kreisSchritt(kreisPlan(),0);if(!draft.length)return;
+ if(tool.id==='kreis'){drawKreisDraft(cur);return}
  const pts=cur?[...draft,[cur.lat,cur.lng]]:draft;
  const closed=['area','notweg'].includes(tool.id);
  const col=tool.id==='gen'?'#0a6fd6':'#141414';
@@ -66,6 +67,7 @@ async function finishDraft(){
  const pts=[];for(const q of draft){if(!pts.length||dist(pts.at(-1),q)>.05)pts.push(q)}
  const d=TDEF[tool.id]||{};const id=tool.id;
  if(pts.length<(d.min||2)){toast('Zu wenige Punkte');return}
+ if(id==='kreis'){const f=kreisMasse(kreisPlan(),PR.assist,pts).f;if(f){toast(f);return}}
  draft=[];draftLayer.clearLayers();
  if(id==='measure'){const v=dist(pts[0],pts[1]);toast('Abstand: '+nf(v)+' m');$('#hint-t').textContent='Abstand: '+nf(v)+' m – weitere zwei Punkte klicken oder Esc.';return}
  if(id==='calib'){const meas=dist(pts[0],pts[1]);const v=await modal(`<h2>Kalibrieren</h2><p>Gemessener Abstand im Bild: <b>${nf(meas)} m</b>. Wie lang ist die Strecke in Wirklichkeit?</p><div class="frm"><label>Tatsächlicher Abstand (m)<input type="number" step="0.01" min="0.01" data-ret value="${meas.toFixed(2)}"></label></div>`,[['Übernehmen','__input','y'],['Abbrechen',null,'']]);
@@ -73,6 +75,7 @@ async function finishDraft(){
   if(real>0&&PR.bg){snap();const f=real/meas;const p1=xy(pts[0],PR.bg.c);PR.bg.c=toLL(mul(p1,1-f),PR.bg.c);PR.bg.mpp*=f;await bgRebuild();refresh();toast('Maßstab gesetzt: '+nf(PR.bg.mpp*100)+' cm/Pixel')}
   setTool('select');return}
  if(id==='gen'){generate(pts);setTool('select');return}
+ if(id==='kreis'){generateKreis(pts);setTool('select');return}
  snap();let o;
  const T=TEIL();
  switch(id){

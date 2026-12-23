@@ -227,7 +227,7 @@ const RPZ={
 };
 /* ---------- Generator: Regelplan auf die Karte ---------- */
 function generate(pts){
- const a=PR.assist,r=lastRes||decide(a);const fam=r.gen;if(!fam){toast('Für diesen Regelplan bitte selbst zeichnen');return}
+ const a=PR.assist,r=lastRes||decide(a);const fam=r.gen;if(fam==='kreis'){generateKreis(pts);return}if(!fam){toast('Für diesen Regelplan bitte selbst zeichnen');return}
  const {o:or,p}=local(pts);const c=cumLen(p);const L=c.at(-1);if(L<2){toast('Arbeitsstelle zu kurz');return}
  const nicht=rpzHindernis(r.plan,a);if(nicht){toast(nicht);return}
  snap();

@@ -33,6 +33,7 @@ cd /tmp/vz && python3 -m http.server 8000  # und ansehen
 | `08-lageplan.js` | Eigener Lageplan als Grundlage |
 | `09-darstellung.js` | Zeichnen auf der Karte, Beschriftungen |
 | `13-assistent.js`, `14-generator.js` | Auswahl und automatisches Zeichnen der Regelpläne |
+| `14c-kreisverkehr.js` | Eingabe und Zeichnung der Regelpläne mit Kreisverkehr |
 | `14b-umleitung.js` | Umleitungsstrecke und Umleitungsplan |
 | `15-pruefung.js` | Prüfregeln |
 | `19-pdf.js`, `19b-haltverbot.js` | PDF-Ausgabe |

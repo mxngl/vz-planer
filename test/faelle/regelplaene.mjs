@@ -1,6 +1,6 @@
 /* Automatisch gezeichnete Regelpläne: Zeichenfolge, Abstände, Restbreiten und Sonderfälle.
    Die Linie liegt am rechten Fahrbahnrand; geprüft wird in Metern längs (s) und quer (q) dazu. */
-const OFFEN = ['B I/16', 'B I/17', 'B IV/4', 'C I/12', 'C I/13', 'C II/8']; // Kreisverkehre
+const KREIS = ['B I/16', 'B I/17', 'B IV/4', 'C I/12', 'C I/13', 'C II/8']; // eigene Eingabe, geprüft in kreisverkehr.mjs
 const NEU = ['B I/4', 'B I/7', 'B I/8', 'B I/9', 'B I/10', 'B I/12', 'B I/13', 'B II/5', 'B II/6', 'B II/7', 'B II/8', 'B II/10', 'B III/1', 'B IV/3',
   'C I/1', 'C I/3', 'C I/6', 'C I/7', 'C I/8', 'C I/9', 'C I/10', 'C I/11', 'C II/2', 'C II/3', 'C II/5', 'C II/6', 'C II/7', 'C II/AmS 1', 'C II/AmS 2', 'C II/AmS 3'];
 // Zeichen mit Abstand zum Bezugspunkt: eigene Richtung | Gegenrichtung (+20 = hinter dem Ende)
@@ -26,7 +26,7 @@ const zeichne = (p, k, o = {}) => p.app(`(()=>{const {k,o}=__arg,X=RPX(k),pts=o.
   const m=q=>{const [x,y]=xy(q,pts[0]);return [x,y]};
   return {obj:PR.objects.map(x=>({...x,m:x.pts?x.pts.map(m):x.ll?[m(x.ll)]:[],abst:x.bp?Math.abs(xy(x.ll,x.bp)[0]):null})),pruef:runChecks(),toast:$('#toast').textContent}})()`, {k, o: {...o}});
 export default {
-  async 'nur Kreisverkehre bleiben ohne Zeichnung'({seite, gleich}) { const p = await seite(); gleich(await p.app('Object.keys(RP).filter(k=>!RP[k][3])'), OFFEN); gleich(await p.app('Object.keys(RP).filter(k=>RPX(k).f)'), NEU); },
+  async 'jeder Regelplan hat eine Zeichnung, Kreisverkehre mit eigener Eingabe'({seite, gleich}) { const p = await seite(); gleich(await p.app('Object.keys(RP).filter(k=>!RP[k][3])'), []); gleich(await p.app("Object.keys(RP).filter(k=>RP[k][3]==='kreis')"), KREIS); gleich(await p.app('Object.keys(RP).filter(k=>RPX(k).f)'), NEU); },
   async 'Zeichenfolge und Entfernungen'({seite, gleich, pruefe}) {
     const p = await seite();
     for (const k of NEU) {

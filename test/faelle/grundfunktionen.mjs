@@ -3,7 +3,8 @@ export default {
   async 'Start ohne Fehler'({seite, gleich}) { const p = await seite(); gleich(p.fehler, [], 'Fehler in der Konsole'); },
   async 'jeder automatisch zeichenbare Regelplan erzeugt Objekte ohne Prüffehler'({seite, pruefe, gleich}) {
     const p = await seite();
-    const r = await p.app(`(()=>{const out=[];for(const k of Object.keys(RP)){if(!RP[k][3])continue;
+    const r = await p.app(`(()=>{const out=[];for(const k of Object.keys(RP)){if(!RP[k][3]||RP[k][3]==='kreis')continue; // Kreisverkehre: kreisverkehr.mjs
+     
       PR.objects=[];Object.assign(PR.assist,{ort:k[0],dauer:/^(B IV|C II)/.test(k)?'kurz':'lang',rpx:k[0]==='B'?k:'',cplan:k[0]==='C'?k:'',fb:k==='B I/11'?13:Math.max(9,(RPX(k).n||0)*3.25),ab:RP[k][5]&&RP[k][5].r>=6?2:3,gw:2.5,nw:1.5,dz:null});
       renderAssistForm();renderAssistResult();generate([[53.5500,10.0000],[53.5500,10.0004]]);
       const c=runChecks();out.push([k,PR.objects.length,c.filter(x=>x.s==='err').map(x=>x.t)])}return out})()`);
