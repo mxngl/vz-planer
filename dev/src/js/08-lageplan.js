@@ -1,8 +1,7 @@
 /* ---------- Lageplan im Hintergrund: Bild, PDF-Seite (PR.bg) und DXF-Zeichnung (PR.cad) ---------- */
 let bgLayer=null,bgRot=null,bgImg=null,bgTok=0;
 const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
-const BG_MAX=3000,PDF_MAX=5000,BG_CHARS=3.2e6; // Kantenlängen in Pixeln, Obergrenze für das gespeicherte Bild (localStorage fasst rund 5 Mio. Zeichen)
-$('#f-bg').accept='image/png,image/jpeg,image/webp,application/pdf,.pdf,.dxf';
+const BG_MAX=3000,PDF_MAX=5000,BG_CHARS=8e6; // Kantenlängen in Pixeln, Obergrenze für das gespeicherte Bild in Zeichen (Größe der Projektdatei)
 
 async function bgRebuild(){
  const tok=++bgTok;
@@ -234,7 +233,7 @@ function dxfZuCad(txt,name,nahe){
   for(const v of g.t){if(fern(v[0],v[1])){weg++;continue}t.push([Math.round((v[0]-mx)/q),Math.round((v[1]-my)/q),+(v[2]/q).toFixed(1),+v[3].toFixed(2),v[4],v[5],v[6]])}
   if(!l.length&&!t.length)continue;
   const d=tab.get(k)||{},c=Number.isInteger(d.color)&&d.colorIndex!==7?'#'+(d.color&0xffffff).toString(16).padStart(6,'0'):'#000000';
-  layer.push({n:k,c,on:!(d.frozen||d.visible===false),l,t});
+  layer.push({n:k,c,on:!(d.frozen||d.visible===false),lines:l,t});
  }
  if(!layer.length)throw new ImportFehler('In der DXF-Datei wurden keine Linien gefunden.');
  layer.sort((a,b)=>a.n.localeCompare(b.n,'de',{numeric:true}));
@@ -271,7 +270,7 @@ function cadGeo(){ // Linien in Mercator-Koordinaten, zwischengespeichert bis si
  const key=[cad.crs,cad.u,cad.rot,cad.c].join();
  if(cadGeoC&&cadGeoC.l===cad.layer&&cadGeoC.key===key)return cadGeoC;
  const pos=cadPos(cad),box=[1,1,0,0];
- const layer=cad.layer.map(g=>({g,l:g.l.map(p=>{const o=new Float64Array(p.length),b=[1,1,0,0];let x=0,y=0;for(let i=0;i<p.length;i+=2){x+=p[i];y+=p[i+1];const m=merc(pos(x,y));o[i]=m[0];o[i+1]=m[1];b[0]=Math.min(b[0],m[0]);b[1]=Math.min(b[1],m[1]);b[2]=Math.max(b[2],m[0]);b[3]=Math.max(b[3],m[1])}return {o,b}}),
+ const layer=cad.layer.map(g=>({g,l:g.lines.map(p=>{const o=new Float64Array(p.length),b=[1,1,0,0];let x=0,y=0;for(let i=0;i<p.length;i+=2){x+=p[i];y+=p[i+1];const m=merc(pos(x,y));o[i]=m[0];o[i+1]=m[1];b[0]=Math.min(b[0],m[0]);b[1]=Math.min(b[1],m[1]);b[2]=Math.max(b[2],m[0]);b[3]=Math.max(b[3],m[1])}return {o,b}}),
   t:g.t.map(t=>{const a=t[3]*D2R,m=merc(pos(t[0],t[1])),e=merc(pos(t[0]+Math.cos(a)*1000,t[1]+Math.sin(a)*1000));return {m,d:[(e[0]-m[0])/1000,(e[1]-m[1])/1000],h:t[2],z:String(t[4]).split('\n'),ha:t[5],va:t[6]}})}));
  for(const g of layer){for(const p of g.l){box[0]=Math.min(box[0],p.b[0]);box[1]=Math.min(box[1],p.b[1]);box[2]=Math.max(box[2],p.b[2]);box[3]=Math.max(box[3],p.b[3])}for(const t of g.t){box[0]=Math.min(box[0],t.m[0]);box[1]=Math.min(box[1],t.m[1]);box[2]=Math.max(box[2],t.m[0]);box[3]=Math.max(box[3],t.m[1])}}
  return cadGeoC={l:cad.layer,key,layer,box};
@@ -300,7 +299,7 @@ function cadMalen(ctx,W,H,toPx,lw,minText){
 /* Druck: vom PDF-Export nach dem Hintergrundbild aufzurufen. toPx([Breite, Länge]) liefert Pixel, k = Pixel je mm */
 function printCad(ctx,toPx,k){if(PR.cad)cadMalen(ctx,ctx.canvas.width,ctx.canvas.height,toPx,.18*k,.7*k)}
 const CadLayer=L.Layer.extend({
- onAdd(m){const c=this._c=L.DomUtil.create('canvas','leaflet-layer leaflet-zoom-animated');c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';m.getPane('bgPane').appendChild(c);this.draw()},
+ onAdd(m){const c=this._c=L.DomUtil.create('canvas','leaflet-layer leaflet-zoom-animated');c.style.cssText='position:absolute;left:0;top:0;pointer-events:none';m.getPane('cadPane').appendChild(c);this.draw()},
  onRemove(){this._c.remove();this._c=null},
  getEvents(){const e={moveend:this.draw,resize:this.draw,zoom:()=>this._tr(this._map.getCenter(),this._map.getZoom())};if(this._map._zoomAnimated)e.zoomanim=x=>this._tr(x.center,x.zoom);return e},
  _tr(ce,z){if(!this._nw)return;const m=this._map,vh=m.getSize().divideBy(2),q=m.project(this._nw,z).subtract(m.project(ce,z).subtract(vh)); // Lage der Ecke im Fenster bei neuem Ausschnitt
@@ -315,7 +314,7 @@ function drawCad(){
  if(!PR.cad){if(cadLayer){map.removeLayer(cadLayer);cadLayer=null}cadGeoC=null;return}
  if(cadLayer)cadLayer.draw();else cadLayer=new CadLayer().addTo(map);
  const cad=PR.cad;if(cad.crs||!cad.edit)return;
- let raf=0;cadHdl=L.marker(cad.c,{draggable:true,icon:hdlIcon('mv'),title:'Lageplan (DXF) verschieben',zIndexOffset:2000}).addTo(map);
+ let raf=0;cadHdl=L.marker(cad.c,{draggable:true,icon:hdlIcon('mv'),title:'Lageplan (DXF) verschieben',pane:'cadPane',zIndexOffset:2000}).addTo(map);
  cadHdl.on('dragstart',()=>snap());cadHdl.on('drag',e=>{const q=e.target.getLatLng();cad.c=[q.lat,q.lng];cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>cadLayer&&cadLayer.draw())});cadHdl.on('dragend',()=>{drawCad();autosave()});
 }
 function cadCrs(id){ // Lagebezug wechseln; beim Lösen vom Koordinatensystem bleibt der Plan an seinem Platz
@@ -349,15 +348,16 @@ function einpassen(ziel,a,a2,b,b2){
 
 /* ----- Bedienfeld ----- */
 function renderBgBox(){
- const b=PR.bg,cad=PR.cad,el=$('#bgbox');let h='';
+ const b=PR.bg,cad=PR.cad,el=$('#bgbox'),cel=$('#cadbox');let h='';
  if(b)h+=`${b.name?`<b class="small">${esc(b.name)}</b>`:''}<label>Deckkraft<input type="range" id="bg-op" min="0.2" max="1" step="0.05" value="${b.op??.85}"></label><div class="row2"><label>Drehung (°)<input type="number" id="bg-rot" step="0.5" value="${b.rot||0}"></label><label>Maßstab (cm/Pixel)<input type="number" id="bg-mpp" step="0.01" value="${(b.mpp*100).toFixed(2)}"></label></div><label class="ck"><input type="checkbox" id="bg-edit" ${b.edit?'checked':''}> Lage mit Griff verschieben</label><div class="btns" style="margin:0"><button class="btn" id="bg-cal">Kalibrieren</button><button class="btn" id="bg-fit">Einpassen</button><button class="btn r" id="bg-del">Entfernen</button></div>`;
+ cel.hidden=!cad;if(!cad)cel.innerHTML='';
  if(cad){
   const hin=cadHinweisFuer===cad.name?cadHinweise:[],opt=(l,w)=>l.map(([v,n])=>`<option value="${v}" ${String(v)===String(w)?'selected':''}>${esc(n)}</option>`).join('');
-  h+=`<b class="small"${b?' style="margin-top:10px"':''}>${esc(cad.name||'DXF-Lageplan')}</b>${hin.map(t=>`<p class="small" style="margin:0">${esc(t)}</p>`).join('')}<label>Deckkraft<input type="range" id="cad-op" min="0.2" max="1" step="0.05" value="${cad.op??1}"></label><div class="row2"><label>Lagebezug<select id="cad-crs">${opt([['','frei (von Hand)'],...Object.entries(CRS).map(([k,c])=>[k,c.n])],cad.crs||'')}</select></label><label>Zeichnungseinheit<select id="cad-u">${opt([[1,'Meter'],[.01,'Zentimeter'],[.001,'Millimeter'],...(![1,.01,.001].includes(cad.u)?[[cad.u,'aus Datei']]:[])],cad.u)}</select></label></div>`
+  cel.innerHTML=`<b class="small">${esc(cad.name||'DXF-Lageplan')}</b>${hin.map(t=>`<p class="small" style="margin:0">${esc(t)}</p>`).join('')}<label>Deckkraft<input type="range" id="cad-op" min="0.2" max="1" step="0.05" value="${cad.op??1}"></label><div class="row2"><label>Lagebezug<select id="cad-crs">${opt([['','frei (von Hand)'],...Object.entries(CRS).map(([k,c])=>[k,c.n])],cad.crs||'')}</select></label><label>Zeichnungseinheit<select id="cad-u">${opt([[1,'Meter'],[.01,'Zentimeter'],[.001,'Millimeter'],...(![1,.01,.001].includes(cad.u)?[[cad.u,'aus Datei']]:[])],cad.u)}</select></label></div>`
   +(cad.crs?'':`<div class="row2"><label>Drehung (°)<input type="number" id="cad-rot" step="0.5" value="${cad.rot||0}"></label><label class="ck"><input type="checkbox" id="cad-edit" ${cad.edit?'checked':''}> Mit Griff verschieben</label></div>`)
   +`<label class="ck"><input type="checkbox" id="cad-farbe" ${cad.farbe?'checked':''}> Layerfarben statt Grau</label><label class="ck"><input type="checkbox" id="cad-txt" ${cad.txt===false?'':'checked'}> Beschriftungen anzeigen</label><details id="cad-lay"${cadLayOffen?' open':''}><summary class="small">Layer (${cad.layer.filter(l=>l.on).length} von ${cad.layer.length} sichtbar)</summary><div class="btns" style="margin:4px 0"><button class="btn" id="cad-an">Alle</button><button class="btn" id="cad-aus">Keine</button></div><div style="max-height:220px;overflow:auto">${cad.layer.map((l,i)=>`<label class="ck"><input type="checkbox" data-i="${i}" ${l.on?'checked':''}> <span style="overflow-wrap:anywhere">${esc(l.n)}</span></label>`).join('')}</div></details><div class="btns" style="margin:0">${cad.crs?'':'<button class="btn" id="cad-fit">Einpassen</button>'}<button class="btn" id="cad-zeig">Zum Plan</button><button class="btn r" id="cad-del">Entfernen</button></div>`;
  }
- h+=`<div class="btns" style="margin:${b||cad?'8px 0 0':'0'}"><button class="btn${b||cad?'':' k'}" id="bg-imp">${b||cad?'Anderen Lageplan importieren':'Bild, PDF oder DXF importieren'}</button></div>`;
+ h+=`<div class="btns" style="margin:0"><button class="btn${b||cad?'':' k'}" id="bg-imp">${b||cad?'Anderen Lageplan importieren':'PDF, Bild oder DXF importieren'}</button></div>`;
  el.innerHTML=h;$('#bg-imp').onclick=()=>$('#f-bg').click();
  if(b){
   $('#bg-op').oninput=e=>{b.op=+e.target.value;bgLayer&&bgLayer.setOpacity(b.op);autosave()};

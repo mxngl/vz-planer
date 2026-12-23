@@ -22,6 +22,7 @@ const pdf = () => { // zwei Blätter A3 quer, auf dem zweiten 1:250 und eine sch
   let t = '%PDF-1.4\n'; const x = o.map((b, i) => { const p = t.length; t += `${i + 1} 0 obj\n${b}\nendobj\n`; return p; }), p = t.length;
   return t + `xref\n0 ${o.length + 1}\n0000000000 65535 f \n${x.map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${o.length + 1}/Root 1 0 R>>\nstartxref\n${p}\n%%EOF`;
 };
+const start = async (seite, opt) => { const p = await seite(opt); await p.app('modalEnd&&modalEnd(null)'); return p; }; // Begrüßung schließen
 const lade = (p, name, inhalt, enc = 'utf8') => p.setInputFiles('#f-bg', {name, mimeType: '', buffer: Buffer.from(inhalt, enc)});
 const nah = (a, b, m) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 66100) <= m;
 // eval ist in waitForFunction durch die CSP gesperrt, deshalb hier selbst abfragen
@@ -30,14 +31,14 @@ const cadDa = async p => { await warte(p, '!!PR.cad'); await p.waitForTimeout(50
 
 export default {
   async 'Koordinatenumrechnung stimmt mit PROJ überein'({seite, pruefe}) {
-    const p = await seite();
+    const p = await start(seite);
     for (const [id, x, y, ll] of [['utm32', 566299.3629, 5933955.4464, [53.5503, 10.0007]], ['utm32', 32365824.6956, 5618186.4730, [50.7, 7.1]], ['utm33', 391440.0321, 5820079.6667, [52.52, 13.4]], ['gk3', 3566396.9393, 5935890.7811, [53.5503, 10.0007]], ['gk3', 3365844.7607, 5619993.6628, [50.7, 7.1]]]) {
       const q = await p.app(`crsLL('${id}',${x},${y})`); pruefe(nah(q, ll, .01), `${id}: ${q} statt ${ll}`);
     }
   },
   async 'DXF in UTM landet an der richtigen Stelle'({seite, pruefe, gleich}) {
-    const p = await seite(); await lade(p, 'plan.dxf', dxf()); await cadDa(p);
-    const r = await p.app(`(()=>{const c=PR.cad,pos=cadPos(c),l=c.layer.find(l=>l.n==='Fahrbahnränder'),abs=p=>{let x=0,y=0;const o=[];for(let i=0;i<p.length;i+=2){x+=p[i];y+=p[i+1];o.push([(c.ox+x*c.q)*c.u,(c.oy+y*c.q)*c.u])}return o};return {crs:c.crs,u:c.u,layer:c.layer.map(l=>[l.n,l.on,l.c,l.l.length,l.t.map(t=>t[4])]),pl:abs(l.l[0]),kreis:abs(l.l[2]),ll:cadBounds().getSouthWest(),soll:crsLL('utm32',${E},${N}),hinweis:$('#bgbox').textContent}})()`);
+    const p = await start(seite); await lade(p, 'plan.dxf', dxf()); await cadDa(p);
+    const r = await p.app(`(()=>{const c=PR.cad,pos=cadPos(c),l=c.layer.find(l=>l.n==='Fahrbahnränder'),abs=p=>{let x=0,y=0;const o=[];for(let i=0;i<p.length;i+=2){x+=p[i];y+=p[i+1];o.push([(c.ox+x*c.q)*c.u,(c.oy+y*c.q)*c.u])}return o};return {crs:c.crs,u:c.u,layer:c.layer.map(l=>[l.n,l.on,l.c,l.lines.length,l.t.map(t=>t[4])]),pl:abs(l.lines[0]),kreis:abs(l.lines[2]),ll:cadBounds().getSouthWest(),soll:crsLL('utm32',${E},${N}),hinweis:$('#cadbox').textContent}})()`);
     gleich([r.crs, r.u], ['utm32', 1]);
     gleich(r.layer, [['Fahrbahnränder', true, '#ff0000', 3, ['B17', 'Müllerstraße Ø5']], ['Kanal', false, '#0000ff', 2, []]]);
     pruefe(Math.abs(r.pl[0][0] - E) < .01 && Math.abs(r.pl.at(-1)[1] - N - 10) < .01, 'Polylinie unvollständig'); pruefe(r.pl.length > 10, 'Bogen fehlt');
@@ -54,9 +55,9 @@ export default {
     await lade(p, 'x.dxf', 'Unsinn'); await p.waitForTimeout(300); pruefe(/keine lesbare DXF/.test(await t()), await t()); gleich(await p.app('PR.cad'), null); gleich(p.fehler, []);
   },
   async 'DXF ohne Landeskoordinaten: einpassen, rückgängig, entfernen'({seite, pruefe, gleich}) {
-    const p = await seite(); await lade(p, 'lokal.dxf', dxf({x: 0, y: 0})); await cadDa(p); gleich(await p.app('PR.cad.crs'), null);
+    const p = await start(seite); await lade(p, 'lokal.dxf', dxf({x: 0, y: 0})); await cadDa(p); gleich(await p.app('PR.cad.crs'), null);
     // Zielpunkte: Plan um 30° gedreht und verschoben
-    await p.click('#tabs button[data-t="draw"]'); await p.click('#cad-fit');
+    await p.click('#tabs button[data-t="plan"]'); await p.click('#cad-fit');
     const ziel = await p.app(`(()=>{const c=PR.cad,pos=cadPos(c),i=v=>Math.round(v/c.q),A=pos(i(0-c.ox),i(0-c.oy)),B=pos(i(100-c.ox),i(0-c.oy)),a2=toLL([-20,-10],c.c),b2=toLL([-20+100*Math.cos(Math.PI/6),-10+50],c.c);map.setView(c.c,18,{animate:false});window.__z=[a2,b2];PR.ui.snap=false;return [A,a2,B,b2].map(q=>{const k=map.latLngToContainerPoint(q),r=$('#map').getBoundingClientRect();return [k.x+r.left,k.y+r.top]})})()`);
     for (const [i, q] of ziel.entries()) { pruefe((await p.locator('#hint-t').textContent()).startsWith(i + 1 + '/4'), 'Hinweis Schritt ' + (i + 1)); await p.mouse.click(...q); await p.waitForTimeout(350); }
     const r = await p.app(`(()=>{const c=PR.cad,pos=cadPos(c),i=v=>Math.round(v/c.q);return {rot:c.rot,d:[dist(pos(i(0-c.ox),i(0-c.oy)),__z[0]),dist(pos(i(100-c.ox),i(0-c.oy)),__z[1])],t:tool.id,n:PR.objects.length}})()`);
@@ -64,16 +65,16 @@ export default {
     await p.app('undo()'); gleich(await p.app('PR.cad.rot'), 0); await p.app('undo()'); gleich(await p.app('!!PR.cad||!!cadLayer'), false); await p.app('redo()'); await p.click('#cad-del'); gleich(await p.app('!!PR.cad||!!cadLayer'), false); gleich(p.fehler, []);
   },
   async 'DXF erscheint auf der Karte und im Druckbild an derselben Stelle'({seite, pruefe, gleich}) {
-    const p = await seite(); await lade(p, 'plan.dxf', dxf()); await cadDa(p);
+    const p = await start(seite); await lade(p, 'plan.dxf', dxf()); await cadDa(p);
     const farbig = `(cv,x,y,r)=>{const d=cv.getContext('2d').getImageData(Math.round(x-r),Math.round(y-r),2*r+1,2*r+1).data;for(let i=3;i<d.length;i+=4)if(d[i]>60)return true;return false}`;
     const r = await p.app(`(()=>{const pr=${farbig},A=crsLL('utm32',${E}+50,${N}),leer=crsLL('utm32',${E}+50,${N}+15);map.setView(A,20,{animate:false});
       const c=cadLayer._c,b=c.getBoundingClientRect(),m=$('#map').getBoundingClientRect(),s=c.width/b.width,at=q=>{const k=map.latLngToContainerPoint(q);return [(k.x+m.left-b.left)*s,(k.y+m.top-b.top)*s]};
-      PR.print.c=A;const f=frameCorners(),bx=planBox(),k=4,cv=document.createElement('canvas');cv.width=bx.w*k;cv.height=bx.h*k;const a=map.project(L.latLng(...f.nw),22),e=map.project(L.latLng(...f.se),22),px=q=>{const v=map.project(L.latLng(...q),22);return [(v.x-a.x)*cv.width/(e.x-a.x),(v.y-a.y)*cv.height/(e.y-a.y)]};printCad(cv.getContext('2d'),px,k);
+      const nw=toLL([-40,30],A),se=toLL([40,-30],A),k=4,cv=document.createElement('canvas');cv.width=960;cv.height=720;const a=map.project(L.latLng(...nw),22),e=map.project(L.latLng(...se),22),px=q=>{const v=map.project(L.latLng(...q),22);return [(v.x-a.x)*cv.width/(e.x-a.x),(v.y-a.y)*cv.height/(e.y-a.y)]};printCad(cv.getContext('2d'),px,k);
       return {karte:pr(c,...at(A),2),karteLeer:pr(c,...at(leer),2),druck:pr(cv,...px(A),1),druckLeer:pr(cv,...px(leer),1)}})()`);
     gleich(r, {karte: true, karteLeer: false, druck: true, druckLeer: false}); gleich(p.fehler, []);
   },
   async 'PDF-Seite mit Maßstab wird in richtiger Größe eingefügt'({seite, pruefe, gleich}) {
-    const p = await seite(); await lade(p, 'plan.pdf', pdf(), 'latin1'); await p.waitForSelector('#pi-nr', {timeout: 15000});
+    const p = await start(seite); await lade(p, 'plan.pdf', pdf(), 'latin1'); await p.waitForSelector('#pi-nr', {timeout: 15000});
     await p.fill('#pi-nr', '2'); await p.locator('#pi-nr').blur(); await p.waitForFunction(() => document.querySelector('#pi-m').value === '250', null, {timeout: 10000});
     pruefe(/420 × 297 mm/.test(await p.locator('#pi-info').textContent()), 'Blattgröße'); await p.click('#modal-b button:first-child');
     await warte(p, '!!(PR.bg&&bgLayer)');
@@ -81,14 +82,13 @@ export default {
     pruefe(Math.abs(r.breite - 105) < .1 && Math.abs(r.linie - 50) < .15 && r.px >= 4000, JSON.stringify(r)); gleich(p.fehler, []);
   },
   async 'Bild-Import funktioniert weiterhin'({seite, gleich}) {
-    const p = await seite(); await lade(p, 'b.png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const p = await start(seite); await lade(p, 'b.png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
     await warte(p, '!!(PR.bg&&bgLayer)'); gleich(await p.app('PR.bg.mpp'), 120); gleich(p.fehler, []);
   },
   async 'Adresssuche: Treffer, Quellenangabe, Zwischenspeicher, Koordinaten'({seite, pruefe, gleich}) {
-    const anfragen = [], p = await seite({netz: r => { const u = new URL(r.request().url()); if (u.hostname !== 'nominatim.openstreetmap.org') return r.abort(); anfragen.push(u); const q = u.searchParams.get('q');
+    const anfragen = [], p = await start(seite, {netz: r => { const u = new URL(r.request().url()); if (u.hostname !== 'nominatim.openstreetmap.org') return r.abort(); anfragen.push(u); const q = u.searchParams.get('q');
       if (q === 'kaputt') return r.fulfill({status: 429, body: '', headers: {'access-control-allow-origin': '*'}});
       return r.fulfill({contentType: 'application/json', headers: {'access-control-allow-origin': '*'}, body: JSON.stringify(q === 'nichts' ? [] : [{lat: '53.5527', lon: '9.9941', name: '<img src=x onerror=alert(1)>', display_name: 'x', boundingbox: ['53.5526', '53.5528', '9.9940', '9.9942'], address: {road: 'Jungfernstieg', house_number: '7', suburb: 'Neustadt', city: 'Hamburg', postcode: '20354'}}])}); }});
-    if (!await p.locator('#geo').count()) await p.app(`(()=>{document.querySelector('#mapwrap').insertAdjacentHTML('beforeend','<form id="geo" style="position:absolute;z-index:1000;top:0;left:60px;background:#fff"><input id="geo-q"><button>Suchen</button><div id="geo-r"></div></form>');geoStart()})()`);
     const suche = async t => { await p.fill('#geo-q', t); await p.press('#geo-q', 'Enter'); };
     await suche('Jungfernstieg 7, Hamburg'); await p.waitForSelector('#geo-r button'); const t = await p.locator('#geo-r').textContent();
     pruefe(t.includes('Jungfernstieg 7') && t.includes('20354 Hamburg') && t.includes('OpenStreetMap'), t); gleich(await p.locator('#geo-r img').count(), 0, 'HTML aus dem Dienst'); gleich(anfragen[0].searchParams.get('countrycodes'), 'de');

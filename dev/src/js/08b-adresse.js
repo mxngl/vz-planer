@@ -21,7 +21,7 @@ function geoText(r){ // Hauptzeile und Ortszeile aus den Adressteilen
  const o=[teil&&teil!==h?teil:'',ort&&ort!==h?ort:''].filter(Boolean).join(', ');
  return [h,o||teile.slice(1,3).join(', ')];
 }
-async function geoSuche(q){
+async function adresseSuchen(q){
  const c=map.getCenter(),rd=v=>v.toFixed(1),box=[rd(c.lng-.3),rd(c.lat+.2),rd(c.lng+.3),rd(c.lat-.2)].join(',');
  const u=GEO_URL+'?'+new URLSearchParams({q,format:'jsonv2',addressdetails:'1',limit:'6',countrycodes:'de','accept-language':'de',viewbox:box});
  if(geoCache.has(u))return geoCache.get(u);
@@ -49,7 +49,7 @@ function geoStart(){
   const k=geoKoord(s);if(k){zu();geoZeigen(k,null,'Koordinate');return}
   if(s.length<3){melde('Bitte mindestens drei Zeichen eingeben.');return}
   melde('Suche …');let d;
-  try{d=await geoSuche(s)}catch(err){if(tok!==geoTok)return;melde(err.status===429||err.status===403?'Der Suchdienst nimmt gerade keine Anfragen an. Bitte später erneut versuchen.':navigator.onLine===false?'Keine Internetverbindung.':'Die Adresssuche ist gerade nicht erreichbar.');return}
+  try{d=await adresseSuchen(s)}catch(err){if(tok!==geoTok)return;melde(err.status===429||err.status===403?'Der Suchdienst nimmt gerade keine Anfragen an. Bitte später erneut versuchen.':navigator.onLine===false?'Keine Internetverbindung.':'Die Adresssuche ist gerade nicht erreichbar.');return}
   if(tok!==geoTok||!d)return;
   if(!d.length){melde('Keine Adresse gefunden. Straße, Hausnummer und Ort prüfen.');return}
   r.innerHTML=(/\d+\s*[a-z]?\b/i.test(s.replace(/\b\d{5}\b/g,''))&&!d.some(x=>x.nr)?'<p class="small geo-m">Hausnummer nicht gefunden, nächster Treffer:</p>':'')+d.map((x,i)=>`<button type="button" data-i="${i}"><b>${esc(x.t[0])}</b> <span class="small">${esc(x.t[1])}</span></button>`).join('')+'<p class="small geo-a">Suche: Nominatim, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a></p>';
